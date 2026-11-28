@@ -1540,6 +1540,26 @@ body:has(.thread) .app {
   opacity: 0.4;
 }
 
+.thread-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 0 10px;
+  border-color: var(--guide);
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.thread-done:hover {
+  background: var(--accent-soft);
+}
+
+.thread-done:disabled {
+  background: var(--surface);
+  opacity: 0.4;
+}
+
 .thread-problem {
   margin: 8px 0 0;
   color: var(--danger);

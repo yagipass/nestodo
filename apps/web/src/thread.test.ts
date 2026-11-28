@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { byDay, isPostKey, type Entry, type Keys } from "./thread";
+import { byDay, doneLabel, isPostKey, type Entry, type Keys } from "./thread";
 
 function event(at: string): Entry {
   return { type: "event", kind: "completed", at };
@@ -42,5 +42,15 @@ describe("isPostKey", () => {
 
   it("never posts while an input method is composing, since its Enter only confirms the text being typed", () => {
     expect(isPostKey({ ...enter, isComposing: true })).toBe(false);
+  });
+});
+
+describe("doneLabel", () => {
+  it("names the post whenever something is written, so marking a todo done never sends a note without saying so", () => {
+    expect([doneLabel(false, true), doneLabel(true, true)]).toEqual(["Post & done", "Post & reopen"]);
+  });
+
+  it("names only the change when nothing is written, so it reads as marking the todo alone", () => {
+    expect([doneLabel(false, false), doneLabel(true, false)]).toEqual(["Mark done", "Reopen"]);
   });
 });

@@ -116,6 +116,21 @@ describe("Sync", () => {
     expect(await posted).toMatchObject({ body: "near the station" });
   });
 
+  it("sends a comment before a change made right after it, so a note posted with Done sits above Completed in the log", async () => {
+    const { calls, send } = server();
+    const sync = new Sync([["t1", 1]], send);
+
+    const posted = sync.comment("t1", "swapped the filter");
+    sync.apply([{ type: "update", key: "t1", fields: { completed: true } }]);
+    await vi.runAllTimersAsync();
+
+    expect(calls.map(({ method, path }) => [method, path])).toEqual([
+      ["POST", "/api/v1/todos/1/comments"],
+      ["PATCH", "/api/v1/todos/1"],
+    ]);
+    expect(await posted).toMatchObject({ body: "swapped the filter" });
+  });
+
   it("sends the pictures already uploaded with the comment, in the order they were added, so the comment shows them as they were chosen", async () => {
     const { calls, send } = server();
     const sync = new Sync([["t1", 1]], send);

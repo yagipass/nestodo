@@ -4,7 +4,7 @@ import { MAX_COMMENT_IMAGES, type CommentImage } from "./comment-images";
 import { Icon } from "./icons";
 import { problemOf } from "./problem";
 import type { Sync } from "./sync";
-import { byDay, isPostKey, type Attachment, type Comment, type Entry, type TimelineItem } from "./thread";
+import { byDay, doneLabel, isPostKey, type Attachment, type Comment, type Entry, type TimelineItem } from "./thread";
 import { Tokens } from "./tokens";
 import { MAX_COMMENT_LENGTH } from "./todos";
 
@@ -45,6 +45,7 @@ type Props = {
   attached: readonly Attachment[];
   onAttached: (key: string, update: (current: readonly Attachment[]) => readonly Attachment[]) => void;
   onCount: (key: string, delta: number) => void;
+  onCheck: (key: string, post?: () => boolean) => void;
   onBack: () => void;
   onClose: () => void;
 };
@@ -169,6 +170,7 @@ export function ThreadPane({
   attached,
   onAttached,
   onCount,
+  onCheck,
   onBack,
   onClose,
 }: Props) {
@@ -261,7 +263,9 @@ export function ThreadPane({
   const days = byDay(entries, new Date());
   const written = entries.some((entry) => entry.type !== "event");
   const uploading = attached.some((attachment) => attachment.image === null);
-  const postable = editable && !uploading && (draft.trim() !== "" || attached.length > 0);
+  const drafted = draft.trim() !== "" || attached.length > 0;
+  const postable = editable && !uploading && drafted;
+  const finishable = drafted ? postable : editable;
 
   useLayoutEffect(() => {
     const element = list.current;
@@ -313,7 +317,7 @@ export function ThreadPane({
   }
 
   function post() {
-    if (!postable) return;
+    if (!postable) return false;
     const body = draft.trim();
     const sent = attached;
     counter.current += 1;
@@ -340,6 +344,11 @@ export function ThreadPane({
         onAttached(todoKey, (current) => (current.length === 0 ? sent : current));
       },
     );
+    return true;
+  }
+
+  function finish() {
+    if (finishable) onCheck(todoKey, drafted ? post : undefined);
   }
 
   function save() {
@@ -586,6 +595,10 @@ export function ThreadPane({
               onClick={() => picker.current?.click()}
             >
               <Icon name="image" size={18} />
+            </button>
+            <button type="button" className="pill thread-done" disabled={!finishable} onClick={finish}>
+              <Icon name={done ? "reopen" : "completed"} size={16} />
+              {doneLabel(done, drafted)}
             </button>
             <button type="submit" className="pill primary" disabled={!postable}>
               Post
