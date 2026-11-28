@@ -110,6 +110,16 @@ pub fn image_count(count: usize) -> String {
     }
 }
 
+#[must_use]
+pub fn done_label(done: bool, drafted: bool) -> &'static str {
+    match (drafted, done) {
+        (true, false) => "Post & done",
+        (true, true) => "Post & reopen",
+        (false, false) => "Mark done",
+        (false, true) => "Reopen",
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Day<'a> {
     pub label: String,
@@ -250,6 +260,19 @@ mod tests {
     fn counts_the_pictures_in_words_for_a_comment_that_has_no_text_to_quote() {
         assert_eq!(image_count(1), "1 image");
         assert_eq!(image_count(3), "3 images");
+    }
+
+    #[test]
+    fn names_the_post_whenever_something_is_written_so_marking_a_todo_done_never_sends_a_note_without_saying_so()
+     {
+        assert_eq!(done_label(false, true), "Post & done");
+        assert_eq!(done_label(true, true), "Post & reopen");
+    }
+
+    #[test]
+    fn names_only_the_change_when_nothing_is_written_so_it_reads_as_marking_the_todo_alone() {
+        assert_eq!(done_label(false, false), "Mark done");
+        assert_eq!(done_label(true, false), "Reopen");
     }
 
     #[test]

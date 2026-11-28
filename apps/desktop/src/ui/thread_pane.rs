@@ -12,7 +12,7 @@ use nestodo_desktop::profile::comment_jpeg;
 use nestodo_desktop::sync::Saved;
 use nestodo_desktop::thread::{
     Comment, CommentImage, Entry, EventKind, MAX_COMMENT_IMAGES, TimelineItem, Via, by_day,
-    image_count,
+    done_label, image_count,
 };
 
 use super::*;
@@ -781,6 +781,39 @@ impl OutlineView {
         self.count_comments(&key, 1);
         self.pump(cx);
         cx.notify();
+    }
+
+    fn finish_todo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let composer = self.composer.read(cx);
+        if composer.is_composing() {
+            return;
+        }
+        let written = !composer.text().trim().is_empty();
+        let Some(thread) = self
+            .thread
+            .as_ref()
+            .filter(|thread| self.outline.contains(&thread.key))
+        else {
+            return;
+        };
+        let drafted = written || !thread.attachments.is_empty();
+        let uploading = thread
+            .attachments
+            .iter()
+            .any(|attachment| attachment.image.is_none());
+        if drafted && uploading {
+            return;
+        }
+        let key = thread.key.clone();
+        let target = key.clone();
+        self.confirm_done(&key, window, cx, move |this, window, cx| {
+            if drafted {
+                this.post_comment(cx);
+            }
+            let before = this.focused(cx);
+            let change = toggle_done(&this.outline, &target);
+            this.apply(Some(change), None, before, window, cx);
+        });
     }
 
     pub(super) fn comment_saved(&mut self, saved: Saved, cx: &mut Context<Self>) {
@@ -1817,9 +1850,9 @@ impl OutlineView {
         let uploading = attachments
             .iter()
             .any(|attachment| attachment.image.is_none());
-        let can_post = editable
-            && !uploading
-            && (!attachments.is_empty() || !self.composer.read(cx).text().trim().is_empty());
+        let drafted = !attachments.is_empty() || !self.composer.read(cx).text().trim().is_empty();
+        let can_post = editable && !uploading && drafted;
+        let can_finish = if drafted { can_post } else { editable };
         let can_add = editable && attachments.len() < MAX_COMMENT_IMAGES;
         let composer = self.composer.clone();
         let accent = colors.accent;
@@ -1913,6 +1946,24 @@ impl OutlineView {
                                             this.choose_pictures(window, cx);
                                         }))
                                     }),
+                            )
+                            .child(
+                                text_button(
+                                    "finish-todo",
+                                    done_label(item.done, drafted),
+                                    false,
+                                    can_finish,
+                                    &colors,
+                                )
+                                .debug_selector(|| "finish-todo".into())
+                                .on_mouse_down(MouseButton::Left, |_, window, _| {
+                                    window.prevent_default();
+                                })
+                                .when(can_finish, |button| {
+                                    button.on_click(cx.listener(|this, _, window, cx| {
+                                        this.finish_todo(window, cx);
+                                    }))
+                                }),
                             )
                             .child(pill("post-comment", "Post", can_post, &colors).when(
                                 can_post,
