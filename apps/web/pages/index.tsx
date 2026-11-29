@@ -546,7 +546,7 @@ function IconPicker({
   );
 }
 
-type Confirming = { kind: "done" | "delete"; key: string; focus?: Focus; before?: Focus };
+type Confirming = { kind: "done" | "delete"; key: string; focus?: Focus; before?: Focus; post?: () => boolean };
 
 function ConfirmDialog({
   outline,
@@ -816,9 +816,15 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
     apply(change, next ? { key: next.key, pos: -1 } : undefined, before);
   }
 
-  function check(key: string) {
-    if (needsConfirming("done", key)) return setConfirming({ kind: "done", key, before: focused() });
-    apply(toggleDone(outline, key));
+  function check(key: string, post?: () => boolean) {
+    if (needsConfirming("done", key)) return setConfirming({ kind: "done", key, before: focused(), post });
+    checkAfter(key, post);
+  }
+
+  function checkAfter(key: string, post?: () => boolean, before = focused()) {
+    const posted = post?.() ?? false;
+    const counted = posted ? setComments(outline, key, outline[key].comments + 1) : outline;
+    apply(toggleDone(counted, key), undefined, before);
   }
 
   function removeRow(key: string, index: number, confirmed = false, before = focused()) {
@@ -830,13 +836,14 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
   function confirm() {
     if (!confirming) return;
     setConfirming(null);
-    const { kind, key, focus, before } = confirming;
+    const { kind, key, focus, before, post } = confirming;
     const item = outline[key];
     if (!item) return;
     if (kind === "done" && item.done) {
       if (focus) pendingFocus.current = focus;
       return;
     }
+    if (post) return checkAfter(key, post, before);
     const index = rows.findIndex((row) => row.key === key);
     if (index < 0) apply(kind === "done" ? toggleDone(outline, key) : remove(outline, key), undefined, before);
     else if (kind === "delete") removeRow(key, index, true, before);
@@ -1249,6 +1256,7 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
           attached={attachments.get(thread) ?? NO_ATTACHMENTS}
           onAttached={editAttachments}
           onCount={countComments}
+          onCheck={check}
           onBack={() => focusRow({ key: thread, pos: -1 })}
           onClose={() => {
             setThread(null);

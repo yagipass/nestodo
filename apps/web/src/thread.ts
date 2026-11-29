@@ -48,3 +48,8 @@ export type Keys = { key: string; shiftKey: boolean; altKey: boolean; isComposin
 export function isPostKey({ key, shiftKey, altKey, isComposing }: Keys) {
   return key === "Enter" && !isComposing && !altKey && !shiftKey;
 }
+
+export function doneLabel(done: boolean, drafted: boolean) {
+  if (drafted) return done ? "Post & reopen" : "Post & done";
+  return done ? "Reopen" : "Mark done";
+}
