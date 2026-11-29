@@ -3,30 +3,30 @@ packages:
 
 minimumReleaseAgeExclude:
   - void
-  - '@void/*'
-  - '@cloudflare/*'
+  - "@void/*"
+  - "@cloudflare/*"
   - cf
   - miniflare
   - wrangler
   - workerd
   - mysql2
   - vite-plus
-  - '@voidzero-dev/*'
-  - '@oxc-project/*'
+  - "@voidzero-dev/*"
+  - "@oxc-project/*"
   - oxfmt
-  - '@oxfmt/*'
+  - "@oxfmt/*"
   - oxlint
-  - '@oxlint/*'
+  - "@oxlint/*"
   - vitest
-  - '@vitest/*'
-  - '@better-auth/core@1.7.20'
-  - '@better-auth/drizzle-adapter@1.7.20'
-  - '@better-auth/kysely-adapter@1.7.20'
-  - '@better-auth/memory-adapter@1.7.20'
-  - '@better-auth/mongo-adapter@1.7.20'
-  - '@better-auth/prisma-adapter@1.7.20'
-  - '@better-auth/telemetry@1.7.20'
-  - '@vitejs/plugin-react@6.3.0'
+  - "@vitest/*"
+  - "@better-auth/core@1.7.20"
+  - "@better-auth/drizzle-adapter@1.7.20"
+  - "@better-auth/kysely-adapter@1.7.20"
+  - "@better-auth/memory-adapter@1.7.20"
+  - "@better-auth/mongo-adapter@1.7.20"
+  - "@better-auth/prisma-adapter@1.7.20"
+  - "@better-auth/telemetry@1.7.20"
+  - "@vitejs/plugin-react@6.3.0"
   - better-auth@1.7.20
   - hono@4.13.18
   - minimatch@11.0.7
@@ -39,7 +39,7 @@ allowBuilds:
   sharp: true
   workerd: true
 overrides:
-  vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8000
-peerDependencyRules:
-  allowedVersions:
-    vite: "*"
+  vite@*: "catalog:"
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
+  vite-plus: 1.7.0
