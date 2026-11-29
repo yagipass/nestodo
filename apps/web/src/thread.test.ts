@@ -9,7 +9,11 @@ describe("byDay", () => {
   const now = new Date("2026-11-16T03:00:00Z");
 
   it("groups the log by the member's own days, so a comment written after midnight there is not filed under the day before", () => {
-    const days = byDay([event("2026-11-15T14:30:00Z"), event("2026-11-15T15:30:00Z")], now, "Asia/Tokyo");
+    const days = byDay(
+      [event("2026-11-15T14:30:00Z"), event("2026-11-15T15:30:00Z")],
+      now,
+      "Asia/Tokyo",
+    );
 
     expect(days.map((day) => [day.label, day.entries.map((entry) => entry.time)])).toEqual([
       ["Yesterday", ["23:30"]],
@@ -18,13 +22,21 @@ describe("byDay", () => {
   });
 
   it("names older days by date and adds the year only when it is not this year, so the labels stay short", () => {
-    const days = byDay([event("2025-12-31T01:00:00Z"), event("2026-11-12T00:14:00.123Z")], now, "Asia/Tokyo");
+    const days = byDay(
+      [event("2025-12-31T01:00:00Z"), event("2026-11-12T00:14:00.123Z")],
+      now,
+      "Asia/Tokyo",
+    );
 
     expect(days.map((day) => day.label)).toEqual(["Dec 31, 2025", "Nov 12"]);
   });
 
   it("shows times on a 24-hour clock with two-digit hours, so morning and evening entries line up", () => {
-    const [today] = byDay([event("2026-11-16T05:02:00Z"), event("2026-11-16T21:05:00Z")], now, "UTC");
+    const [today] = byDay(
+      [event("2026-11-16T05:02:00Z"), event("2026-11-16T21:05:00Z")],
+      now,
+      "UTC",
+    );
     expect(today.entries.map((entry) => entry.time)).toEqual(["05:02", "21:05"]);
   });
 });
@@ -47,7 +59,10 @@ describe("isPostKey", () => {
 
 describe("doneLabel", () => {
   it("names the post whenever something is written, so marking a todo done never sends a note without saying so", () => {
-    expect([doneLabel(false, true), doneLabel(true, true)]).toEqual(["Post & done", "Post & reopen"]);
+    expect([doneLabel(false, true), doneLabel(true, true)]).toEqual([
+      "Post & done",
+      "Post & reopen",
+    ]);
   });
 
   it("names only the change when nothing is written, so it reads as marking the todo alone", () => {

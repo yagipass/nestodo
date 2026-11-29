@@ -12,8 +12,12 @@ export const todos = sqliteTable(
     icon: text("icon"),
     collapsed: integer("collapsed", { mode: "boolean" }).notNull().default(false),
     completedAt: text("completed_at"),
-    createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
-    updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
   },
   (table) => [index("todos_user_id_idx").on(table.userId)],
 );
@@ -25,9 +29,14 @@ export const todoEvents = sqliteTable(
     userId: text("user_id").notNull(),
     todoId: integer("todo_id").notNull(),
     kind: text("kind", { enum: ["created", "completed", "reopened", "deleted"] }).notNull(),
-    at: text("at").notNull().default(sql`(datetime('now'))`),
+    at: text("at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
   },
-  (table) => [index("todo_events_user_id_at_idx").on(table.userId, table.at), index("todo_events_user_id_todo_id_idx").on(table.userId, table.todoId)],
+  (table) => [
+    index("todo_events_user_id_at_idx").on(table.userId, table.at),
+    index("todo_events_user_id_todo_id_idx").on(table.userId, table.todoId),
+  ],
 );
 
 export const todoComments = sqliteTable(
@@ -38,10 +47,14 @@ export const todoComments = sqliteTable(
     todoId: integer("todo_id").notNull(),
     body: text("body").notNull(),
     via: text("via", { enum: ["app", "mcp"] }).notNull(),
-    createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%d %H:%M:%f', 'now'))`),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%d %H:%M:%f', 'now'))`),
     editedAt: text("edited_at"),
   },
-  (table) => [index("todo_comments_user_id_todo_id_idx").on(table.userId, table.todoId, table.createdAt)],
+  (table) => [
+    index("todo_comments_user_id_todo_id_idx").on(table.userId, table.todoId, table.createdAt),
+  ],
 );
 
 export const commentImages = sqliteTable(
@@ -51,9 +64,13 @@ export const commentImages = sqliteTable(
     userId: text("user_id").notNull(),
     commentId: integer("comment_id"),
     position: integer("position").notNull().default(0),
-    createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%d %H:%M:%f', 'now'))`),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%d %H:%M:%f', 'now'))`),
   },
-  (table) => [index("comment_images_comment_id_created_at_idx").on(table.commentId, table.createdAt)],
+  (table) => [
+    index("comment_images_comment_id_created_at_idx").on(table.commentId, table.createdAt),
+  ],
 );
 
 export const trashedTodos = sqliteTable(
@@ -70,7 +87,9 @@ export const trashedTodos = sqliteTable(
     completedAt: text("completed_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
-    trashedAt: text("trashed_at").notNull().default(sql`(datetime('now'))`),
+    trashedAt: text("trashed_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
   },
   (table) => [index("trashed_todos_user_id_batch_idx").on(table.userId, table.batch)],
 );
@@ -108,7 +127,9 @@ export const customIcons = sqliteTable(
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
     name: text("name").notNull(),
-    createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%d %H:%M:%f', 'now'))`),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%d %H:%M:%f', 'now'))`),
   },
   (table) => [index("custom_icons_user_id_created_at_idx").on(table.userId, table.createdAt)],
 );

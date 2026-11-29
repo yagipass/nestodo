@@ -1,7 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { Client, StreamableHTTPClientTransport, type VersionNegotiationOptions } from "@modelcontextprotocol/client";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+  type VersionNegotiationOptions,
+} from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, inject, it } from "vite-plus/test";
-import { accessAssertion, json, Session, signedInUser, type Comment, type Day, type TimelineItem, type Todo } from "./helpers";
+import {
+  accessAssertion,
+  json,
+  Session,
+  signedInUser,
+  type Comment,
+  type Day,
+  type TimelineItem,
+  type Todo,
+} from "./helpers";
 
 const baseUrl = inject("baseUrl");
 const access = inject("access");
@@ -12,7 +25,10 @@ afterEach(async () => {
   await Promise.all(clients.splice(0).map((client) => client.close()));
 });
 
-async function connect(email: string, versionNegotiation: VersionNegotiationOptions = { mode: "legacy" }) {
+async function connect(
+  email: string,
+  versionNegotiation: VersionNegotiationOptions = { mode: "legacy" },
+) {
   const assertion = await accessAssertion({ email, audience: access.mcpAudience });
   const client = new Client({ name: "e2e", version: "1.0.0" }, { versionNegotiation });
   clients.push(client);
@@ -49,7 +65,9 @@ async function refusal(client: Client, name: string, args: Record<string, unknow
 }
 
 function propertiesOf(tools: Awaited<ReturnType<Client["listTools"]>>["tools"], name: string) {
-  return tools.find((tool) => tool.name === name)?.inputSchema.properties as Record<string, { description?: string; maxLength?: number }> | undefined;
+  return tools.find((tool) => tool.name === name)?.inputSchema.properties as
+    | Record<string, { description?: string; maxLength?: number }>
+    | undefined;
 }
 
 const protocols = [
@@ -75,17 +93,30 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const { web, claude } = await member();
 
     const { todo: trip } = await value<{ todo: Todo }>(claude, "add_todo", { title: "plan trip" });
-    const { todo: hotel } = await value<{ todo: Todo }>(claude, "add_todo", { title: "book hotel", parentId: trip.id });
+    const { todo: hotel } = await value<{ todo: Todo }>(claude, "add_todo", {
+      title: "book hotel",
+      parentId: trip.id,
+    });
     await value(claude, "add_todo", { title: "pack", parentId: trip.id, index: 0 });
     await value(claude, "update_todo", { id: hotel.id, title: "book the inn", completed: true });
 
-    expect((await web.todos()).map(({ title, parentId, completedAt }) => ({ title, parentId, done: completedAt !== null }))).toEqual([
+    expect(
+      (await web.todos()).map(({ title, parentId, completedAt }) => ({
+        title,
+        parentId,
+        done: completedAt !== null,
+      })),
+    ).toEqual([
       { title: "plan trip", parentId: null, done: false },
       { title: "pack", parentId: trip.id, done: false },
       { title: "book the inn", parentId: trip.id, done: true },
     ]);
     expect(await value(claude, "get_todo", { id: hotel.id })).toEqual({
-      todo: { ...(await web.todos())[2], completedAt: expect.stringMatching(/Z$/), createdAt: expect.stringMatching(/Z$/) },
+      todo: {
+        ...(await web.todos())[2],
+        completedAt: expect.stringMatching(/Z$/),
+        createdAt: expect.stringMatching(/Z$/),
+      },
     });
   });
 
@@ -98,7 +129,10 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
 
     const { todos } = await value<{ todos: Todo[] }>(claude, "list_todos");
     const { todo: shown } = await value<{ todo: Todo }>(claude, "get_todo", { id: taxes.id });
-    const { todo: renamed } = await value<{ todo: Todo }>(claude, "update_todo", { id: taxes.id, title: "file tax return" });
+    const { todo: renamed } = await value<{ todo: Todo }>(claude, "update_todo", {
+      id: taxes.id,
+      title: "file tax return",
+    });
 
     expect(shown.completedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
     expect([todos[0].completedAt, shown.completedAt, renamed.completedAt]).toEqual([utc, utc, utc]);
@@ -111,7 +145,10 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
 
     const { todos } = await value<{ todos: Todo[] }>(claude, "list_todos");
     const { todo: shown } = await value<{ todo: Todo }>(claude, "get_todo", { id: milk.id });
-    const { todo: completed } = await value<{ todo: Todo }>(claude, "update_todo", { id: milk.id, completed: true });
+    const { todo: completed } = await value<{ todo: Todo }>(claude, "update_todo", {
+      id: milk.id,
+      completed: true,
+    });
     const { todo: added } = await value<{ todo: Todo }>(claude, "add_todo", { title: "buy eggs" });
 
     expect(shown.createdAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
@@ -126,7 +163,10 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
       title: "book hotel",
       comment: "near the station\nhttps://example.com/hotel/4821",
     });
-    const { comment } = await value<{ comment: Comment }>(claude, "add_comment", { id: todo.id, body: "two rooms left for May 3" });
+    const { comment } = await value<{ comment: Comment }>(claude, "add_comment", {
+      id: todo.id,
+      body: "two rooms left for May 3",
+    });
 
     expect(todo.commentCount).toBe(1);
     expect(comment).toMatchObject({ body: "two rooms left for May 3", via: "mcp" });
@@ -142,13 +182,13 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const dentist = await web.createTodo("dentist", { comment: "only weekday mornings" });
     await web.patch(dentist.id, { completed: true });
 
-    const { items } = await value<{ items: TimelineItem[] }>(claude, "get_timeline", { id: dentist.id });
+    const { items } = await value<{ items: TimelineItem[] }>(claude, "get_timeline", {
+      id: dentist.id,
+    });
 
-    expect(items.map((item) => (item.type === "comment" ? `${item.via}: ${item.body}` : item.kind))).toEqual([
-      "created",
-      "app: only weekday mornings",
-      "completed",
-    ]);
+    expect(
+      items.map((item) => (item.type === "comment" ? `${item.via}: ${item.body}` : item.kind)),
+    ).toEqual(["created", "app: only weekday mornings", "completed"]);
     expect((await value<{ todos: Todo[] }>(claude, "list_todos")).todos[0].commentCount).toBe(1);
   });
 
@@ -156,13 +196,25 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const { web, claude } = await member();
     const fence = await web.createTodo("paint the fence");
     const photos = [await web.uploadedCommentImage(), await web.uploadedCommentImage()];
-    await web.postComment(fence.id, { body: "two coats needed", images: photos.map((photo) => photo.id) });
+    await web.postComment(fence.id, {
+      body: "two coats needed",
+      images: photos.map((photo) => photo.id),
+    });
     await web.postComment(fence.id, { images: [(await web.uploadedCommentImage()).id] });
 
-    const { items } = await value<{ items: Record<string, unknown>[] }>(claude, "get_timeline", { id: fence.id });
-    const { comment } = await value<{ comment: Record<string, unknown> }>(claude, "add_comment", { id: fence.id, body: "bought white paint" });
+    const { items } = await value<{ items: Record<string, unknown>[] }>(claude, "get_timeline", {
+      id: fence.id,
+    });
+    const { comment } = await value<{ comment: Record<string, unknown> }>(claude, "add_comment", {
+      id: fence.id,
+      body: "bought white paint",
+    });
 
-    expect(items.filter((item) => item.type === "comment").map(({ body, imageCount, images }) => ({ body, imageCount, images }))).toEqual([
+    expect(
+      items
+        .filter((item) => item.type === "comment")
+        .map(({ body, imageCount, images }) => ({ body, imageCount, images })),
+    ).toEqual([
       { body: "two coats needed", imageCount: 2, images: undefined },
       { body: "", imageCount: 1, images: undefined },
     ]);
@@ -172,14 +224,19 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
 
   it("lets Claude set, show and remove an icon, so it can mark a todo the way the member would in the app", async () => {
     const { web, claude } = await member();
-    const { todo: added } = await value<{ todo: Todo }>(claude, "add_todo", { title: "buy milk", icon: "🥛" });
+    const { todo: added } = await value<{ todo: Todo }>(claude, "add_todo", {
+      title: "buy milk",
+      icon: "🥛",
+    });
     expect((await web.todos())[0]).toMatchObject({ title: "buy milk", icon: "🥛" });
 
     await value(claude, "update_todo", { id: added.id, icon: "🛒" });
     expect((await value<{ todos: Todo[] }>(claude, "list_todos")).todos[0].icon).toBe("🛒");
 
     await value(claude, "update_todo", { id: added.id, icon: null });
-    expect((await value<{ todo: Todo }>(claude, "get_todo", { id: added.id })).todo.icon).toBeNull();
+    expect(
+      (await value<{ todo: Todo }>(claude, "get_todo", { id: added.id })).todo.icon,
+    ).toBeNull();
   });
 
   it("names the member's own images, so Claude can put one of them on a todo the way the member would", async () => {
@@ -187,9 +244,17 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const cat = await web.addedImage("ミケ");
     expect(await value(claude, "list_icons")).toEqual({ icons: [{ id: cat.id, name: "ミケ" }] });
 
-    const { todo } = await value<{ todo: Todo }>(claude, "add_todo", { title: "vet", icon: `image:${cat.id}` });
+    const { todo } = await value<{ todo: Todo }>(claude, "add_todo", {
+      title: "vet",
+      icon: `image:${cat.id}`,
+    });
     expect((await web.todos())[0].icon).toBe(`image:${cat.id}`);
-    expect(await refusal(claude, "update_todo", { id: todo.id, icon: "image:3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b" })).toEqual({
+    expect(
+      await refusal(claude, "update_todo", {
+        id: todo.id,
+        icon: "image:3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+      }),
+    ).toEqual({
       error: "invalid_icon",
       message: "Icon not found",
     });
@@ -198,7 +263,9 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
   it("tells Claude to put an emoji in the icon rather than the title, and refuses anything but one emoji", async () => {
     const { web, claude } = await member();
     const { tools } = await claude.listTools();
-    expect(propertiesOf(tools, "add_todo")?.icon?.description).toContain("rather than putting it in the title");
+    expect(propertiesOf(tools, "add_todo")?.icon?.description).toContain(
+      "rather than putting it in the title",
+    );
     expect(propertiesOf(tools, "update_todo")?.icon?.description).toContain("null to remove it");
 
     const { todo } = await value<{ todo: Todo }>(claude, "add_todo", { title: "pay rent" });
@@ -214,7 +281,9 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
 
     expect(propertiesOf(tools, "add_todo")?.comment?.description).toContain("work log");
     expect(propertiesOf(tools, "update_todo")?.note).toBeUndefined();
-    expect(tools.find((tool) => tool.name === "update_todo")?.description).toContain("use add_comment");
+    expect(tools.find((tool) => tool.name === "update_todo")?.description).toContain(
+      "use add_comment",
+    );
     expect(tools.find((tool) => tool.name === "list_todos")?.description).toContain("commentCount");
   });
 
@@ -222,7 +291,10 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const { claude } = await member();
     const { tools } = await claude.listTools();
 
-    for (const description of [propertiesOf(tools, "add_comment")?.body?.description, propertiesOf(tools, "add_todo")?.comment?.description]) {
+    for (const description of [
+      propertiesOf(tools, "add_comment")?.body?.description,
+      propertiesOf(tools, "add_todo")?.comment?.description,
+    ]) {
       expect(description).toContain("shown as Markdown with every line break kept");
       expect(description).toContain("Tables, images and HTML are shown as written");
     }
@@ -232,7 +304,10 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const { claude } = await member();
     const { tools } = await claude.listTools();
 
-    expect([propertiesOf(tools, "add_todo")?.title?.maxLength, propertiesOf(tools, "add_todo")?.comment?.maxLength]).toEqual([2000, 10000]);
+    expect([
+      propertiesOf(tools, "add_todo")?.title?.maxLength,
+      propertiesOf(tools, "add_todo")?.comment?.maxLength,
+    ]).toEqual([2000, 10000]);
     expect(propertiesOf(tools, "update_todo")?.title?.maxLength).toBe(2000);
     expect(propertiesOf(tools, "add_comment")?.body?.maxLength).toBe(10000);
   });
@@ -243,10 +318,18 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const { web, claude } = await member();
     const own = await web.createTodo("book hotel");
 
-    expect((await call(claude, "add_todo", { title: "book hotel", comment: "x".repeat(10001) })).isError).toBe(true);
-    expect((await call(claude, "add_comment", { id: own.id, body: "x".repeat(10001) })).isError).toBe(true);
-    expect(await refusal(claude, "add_comment", { id: secret.id, body: "planted" })).toMatchObject({ error: "not_found" });
-    expect(await refusal(claude, "get_timeline", { id: secret.id })).toMatchObject({ error: "not_found" });
+    expect(
+      (await call(claude, "add_todo", { title: "book hotel", comment: "x".repeat(10001) })).isError,
+    ).toBe(true);
+    expect(
+      (await call(claude, "add_comment", { id: own.id, body: "x".repeat(10001) })).isError,
+    ).toBe(true);
+    expect(await refusal(claude, "add_comment", { id: secret.id, body: "planted" })).toMatchObject({
+      error: "not_found",
+    });
+    expect(await refusal(claude, "get_timeline", { id: secret.id })).toMatchObject({
+      error: "not_found",
+    });
 
     expect(await web.todos()).toEqual([own]);
     expect(await victim.todos()).toEqual([secret]);
@@ -258,7 +341,10 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const letter = await web.createTodo("post letter", { parentId: parent.id });
     const stamps = await web.createTodo("buy stamps", { parentId: letter.id });
 
-    const { completedUnder } = await value<{ completedUnder: number[] }>(claude, "update_todo", { id: parent.id, completed: true });
+    const { completedUnder } = await value<{ completedUnder: number[] }>(claude, "update_todo", {
+      id: parent.id,
+      completed: true,
+    });
 
     expect(new Set(completedUnder)).toEqual(new Set([letter.id, stamps.id]));
   });
@@ -269,9 +355,20 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const child = await web.createTodo("post letter", { parentId: parent.id });
     await web.patch(child.id, { completed: true });
 
-    await value(claude, "update_todo", { id: child.id, completed: false, parentId: null, index: 0 });
+    await value(claude, "update_todo", {
+      id: child.id,
+      completed: false,
+      parentId: null,
+      index: 0,
+    });
 
-    expect((await web.todos()).map(({ title, parentId, completedAt }) => ({ title, parentId, completedAt }))).toEqual([
+    expect(
+      (await web.todos()).map(({ title, parentId, completedAt }) => ({
+        title,
+        parentId,
+        completedAt,
+      })),
+    ).toEqual([
       { title: "post letter", parentId: null, completedAt: null },
       { title: "errands", parentId: null, completedAt: null },
     ]);
@@ -283,10 +380,18 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const { web, claude } = await member();
     const own = await web.createTodo("mine");
 
-    expect(await refusal(claude, "get_todo", { id: secret.id })).toMatchObject({ error: "not_found" });
-    expect(await refusal(claude, "update_todo", { id: secret.id, title: "changed by someone else" })).toMatchObject({ error: "not_found" });
-    expect(await refusal(claude, "add_todo", { title: "planted", parentId: secret.id })).toMatchObject({ error: "invalid_placement" });
-    expect(await refusal(claude, "update_todo", { id: own.id, parentId: secret.id })).toMatchObject({ error: "invalid_placement" });
+    expect(await refusal(claude, "get_todo", { id: secret.id })).toMatchObject({
+      error: "not_found",
+    });
+    expect(
+      await refusal(claude, "update_todo", { id: secret.id, title: "changed by someone else" }),
+    ).toMatchObject({ error: "not_found" });
+    expect(
+      await refusal(claude, "add_todo", { title: "planted", parentId: secret.id }),
+    ).toMatchObject({ error: "invalid_placement" });
+    expect(await refusal(claude, "update_todo", { id: own.id, parentId: secret.id })).toMatchObject(
+      { error: "invalid_placement" },
+    );
 
     expect(await victim.todos()).toEqual([secret]);
     expect(await web.todos()).toEqual([own]);
@@ -318,7 +423,10 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const fromWeb = await json<{ timeZone: string; days: Day[] }>(res);
 
     expect(await value(claude, "get_stats", { timeZone })).toEqual(fromWeb);
-    expect(fromWeb.days.at(-1)).toMatchObject({ date: new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date()), added: 1 });
+    expect(fromWeb.days.at(-1)).toMatchObject({
+      date: new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date()),
+      added: 1,
+    });
     expect((await call(claude, "get_stats", { timeZone: "Mars/Olympus_Mons" })).isError).toBe(true);
   });
 
@@ -327,7 +435,9 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     async ({ versionNegotiation }) => {
       const claude = await connect(`${randomUUID()}@e2e.test`, versionNegotiation);
       const { tools } = await claude.listTools();
-      const { resourceUri } = tools.find((tool) => tool.name === "get_stats")?._meta?.ui as { resourceUri: string };
+      const { resourceUri } = tools.find((tool) => tool.name === "get_stats")?._meta?.ui as {
+        resourceUri: string;
+      };
 
       const { contents } = await claude.readResource({ uri: resourceUri });
       expect(contents).toHaveLength(1);
@@ -335,7 +445,9 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
       if (!("text" in view)) throw new Error(`${resourceUri} is not text`);
       expect(view.mimeType).toBe("text/html;profile=mcp-app");
       expect(view.text).toContain("Past 26 weeks");
-      expect(view.text.slice(0, view.text.indexOf("<script"))).not.toMatch(/src=|href=|url\(|@import/);
+      expect(view.text.slice(0, view.text.indexOf("<script"))).not.toMatch(
+        /src=|href=|url\(|@import/,
+      );
     },
   );
 
@@ -343,7 +455,16 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const { claude } = await member();
     const { tools } = await claude.listTools();
 
-    expect(tools.map((tool) => tool.name).sort()).toEqual(["add_comment", "add_todo", "get_stats", "get_timeline", "get_todo", "list_icons", "list_todos", "update_todo"]);
+    expect(tools.map((tool) => tool.name).sort()).toEqual([
+      "add_comment",
+      "add_todo",
+      "get_stats",
+      "get_timeline",
+      "get_todo",
+      "list_icons",
+      "list_todos",
+      "update_todo",
+    ]);
   });
 
   it("tells Claude that completed todos leave the list after 8 days, so it does not take the list for everything the member finished", async () => {
@@ -361,14 +482,21 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     const hints = Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations]));
 
     expect(hints.update_todo).toMatchObject({ readOnlyHint: false, destructiveHint: true });
-    for (const name of ["add_todo", "add_comment"]) expect(hints[name]).toMatchObject({ readOnlyHint: false, destructiveHint: false });
-    for (const name of ["list_todos", "get_todo", "get_timeline", "get_stats"]) expect(hints[name]).toMatchObject({ readOnlyHint: true });
+    for (const name of ["add_todo", "add_comment"])
+      expect(hints[name]).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    for (const name of ["list_todos", "get_todo", "get_timeline", "get_stats"])
+      expect(hints[name]).toMatchObject({ readOnlyHint: true });
   });
 
   it("refuses MCP requests that Cloudflare Access did not vouch for", async () => {
     const res = await new Session().request("/mcp", {
       method: "POST",
-      body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_todos", arguments: {} } },
+      body: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "list_todos", arguments: {} },
+      },
     });
     expect(res.status).toBe(401);
   });

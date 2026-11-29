@@ -11,8 +11,19 @@ function server(status = (_call: Call) => 200) {
     const call = { method, path, body };
     calls.push(call);
     const code = status(call);
-    const comment = { id: nextId++, body: (body as { body?: string })?.body, via: "app", at: "2026-11-16T01:00:00.000Z", editedAt: null };
-    const payload = path.endsWith("/comments") || path.startsWith("/api/v1/comments/") ? { comment } : method === "POST" ? { todo: { id: comment.id } } : {};
+    const comment = {
+      id: nextId++,
+      body: (body as { body?: string })?.body,
+      via: "app",
+      at: "2026-11-16T01:00:00.000Z",
+      editedAt: null,
+    };
+    const payload =
+      path.endsWith("/comments") || path.startsWith("/api/v1/comments/")
+        ? { comment }
+        : method === "POST"
+          ? { todo: { id: comment.id } }
+          : {};
     return new Response(code === 204 ? null : JSON.stringify(payload), { status: code });
   };
   return { calls, send };
@@ -46,8 +57,22 @@ describe("Sync", () => {
 
   it("asks the server to bring a deleted row back under its old id, so undoing a delete keeps the comments written on it", async () => {
     const { calls, send } = server();
-    const sync = new Sync([["t1", 1], ["t2", 2]], send);
-    const item = { key: "t2", title: "dentist", icon: "🦷", comments: 3, done: false, collapsed: false, children: [] };
+    const sync = new Sync(
+      [
+        ["t1", 1],
+        ["t2", 2],
+      ],
+      send,
+    );
+    const item = {
+      key: "t2",
+      title: "dentist",
+      icon: "🦷",
+      comments: 3,
+      done: false,
+      collapsed: false,
+      children: [],
+    };
 
     sync.apply([{ type: "delete", key: "t2", removed: ["t2"] }]);
     sync.apply([{ type: "restore", key: "t2", parent: "t1", index: 0, items: [item] }]);
@@ -85,7 +110,9 @@ describe("Sync", () => {
     expect(sync.pending).toBe(true);
     await vi.runAllTimersAsync();
 
-    expect(calls).toEqual([{ method: "PATCH", path: "/api/v1/todos/1", body: { title: "Buy milk" } }]);
+    expect(calls).toEqual([
+      { method: "PATCH", path: "/api/v1/todos/1", body: { title: "Buy milk" } },
+    ]);
     expect(sync.pending).toBe(false);
   });
 
@@ -98,7 +125,9 @@ describe("Sync", () => {
     expect(calls).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(calls).toEqual([{ method: "PATCH", path: "/api/v1/todos/1", body: { title: "Buy milk" } }]);
+    expect(calls).toEqual([
+      { method: "PATCH", path: "/api/v1/todos/1", body: { title: "Buy milk" } },
+    ]);
   });
 
   it("sends a comment on a row still being created once the server has given it an id, so a comment written right after Enter is kept", async () => {
@@ -137,7 +166,13 @@ describe("Sync", () => {
 
     await Promise.all([sync.comment("t1", "", ["b2", "a1"]), vi.runAllTimersAsync()]);
 
-    expect(calls).toEqual([{ method: "POST", path: "/api/v1/todos/1/comments", body: { body: "", images: ["b2", "a1"] } }]);
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "/api/v1/todos/1/comments",
+        body: { body: "", images: ["b2", "a1"] },
+      },
+    ]);
   });
 
   it("edits and deletes comments by their own ids, in the order they were made", async () => {
@@ -159,7 +194,14 @@ describe("Sync", () => {
   it("rejects a comment the server refused and every comment after it, so the pane can stop showing them as sending", async () => {
     const { send } = server((call) => (call.path === "/api/v1/todos/1/comments" ? 500 : 200));
     let notified = 0;
-    const sync = new Sync([["t1", 1], ["t2", 2]], send, () => notified++);
+    const sync = new Sync(
+      [
+        ["t1", 1],
+        ["t2", 2],
+      ],
+      send,
+      () => notified++,
+    );
 
     const refused = expect(sync.comment("t1", "first")).rejects.toThrow();
     const waiting = expect(sync.comment("t2", "second")).rejects.toThrow();
@@ -179,12 +221,21 @@ describe("Sync", () => {
     sync.apply([{ type: "move", key: "t1", parent: ROOT, index: 3 }]);
     await vi.runAllTimersAsync();
 
-    expect(calls.map((call) => call.body)).toEqual([{ title: "renamed" }, { parentId: null, index: 3 }]);
+    expect(calls.map((call) => call.body)).toEqual([
+      { title: "renamed" },
+      { parentId: null, index: 3 },
+    ]);
   });
 
   it("sends the merged title before deleting the merged row, so a failure in between never loses the text", async () => {
     const { calls, send } = server((call) => (call.method === "PATCH" ? 503 : 204));
-    const sync = new Sync([["t1", 1], ["t2", 2]], send);
+    const sync = new Sync(
+      [
+        ["t1", 1],
+        ["t2", 2],
+      ],
+      send,
+    );
 
     sync.title("t1", "buy ");
     sync.apply([
@@ -193,37 +244,64 @@ describe("Sync", () => {
     ]);
     await vi.runAllTimersAsync();
 
-    expect(calls).toEqual([{ method: "PATCH", path: "/api/v1/todos/1", body: { title: "buy milk" } }]);
+    expect(calls).toEqual([
+      { method: "PATCH", path: "/api/v1/todos/1", body: { title: "buy milk" } },
+    ]);
     expect(sync.failed).toBe(true);
   });
 
   it("drops pending titles of deleted rows instead of sending them to todos that no longer exist", async () => {
     const { calls, send } = server((call) => (call.method === "DELETE" ? 204 : 200));
-    const sync = new Sync([["t1", 1], ["t2", 2]], send);
+    const sync = new Sync(
+      [
+        ["t1", 1],
+        ["t2", 2],
+      ],
+      send,
+    );
 
     sync.title("t1", "typed into the row");
     sync.title("t2", "typed under the parent");
     sync.apply([{ type: "delete", key: "t1", removed: ["t1", "t2"] }]);
     await vi.runAllTimersAsync();
 
-    expect(calls).toEqual([{ method: "DELETE", path: "/api/v1/todos/1?recursive=true", body: undefined }]);
+    expect(calls).toEqual([
+      { method: "DELETE", path: "/api/v1/todos/1?recursive=true", body: undefined },
+    ]);
   });
 
   it("asks for the subtree only when the row had children here, so a row that looked empty never takes unseen todos with it", async () => {
     const { calls, send } = server(() => 204);
-    const sync = new Sync([["t1", 1], ["t2", 2], ["t3", 3]], send);
+    const sync = new Sync(
+      [
+        ["t1", 1],
+        ["t2", 2],
+        ["t3", 3],
+      ],
+      send,
+    );
 
     sync.apply([{ type: "delete", key: "t1", removed: ["t1", "t2"] }]);
     sync.apply([{ type: "delete", key: "t3", removed: ["t3"] }]);
     await vi.runAllTimersAsync();
 
-    expect(calls.map((call) => call.path)).toEqual(["/api/v1/todos/1?recursive=true", "/api/v1/todos/3"]);
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/v1/todos/1?recursive=true",
+      "/api/v1/todos/3",
+    ]);
   });
 
   it("stops after a failure so later edits are not applied on top of a state the client no longer matches", async () => {
     const { calls, send } = server((call) => (call.path.endsWith("/1") ? 500 : 200));
     let notified = 0;
-    const sync = new Sync([["t1", 1], ["t2", 2]], send, () => notified++);
+    const sync = new Sync(
+      [
+        ["t1", 1],
+        ["t2", 2],
+      ],
+      send,
+      () => notified++,
+    );
 
     sync.apply([{ type: "update", key: "t1", fields: { completed: true } }]);
     await vi.runAllTimersAsync();

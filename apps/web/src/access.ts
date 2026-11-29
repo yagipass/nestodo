@@ -41,10 +41,18 @@ export function userIdFor(email: string) {
   return email.toLowerCase();
 }
 
-async function verifyAssertion(assertion: string, teamDomain: string, audience: string[]): Promise<AccessUser | null> {
+async function verifyAssertion(
+  assertion: string,
+  teamDomain: string,
+  audience: string[],
+): Promise<AccessUser | null> {
   const issuer = new URL(teamDomain).origin;
   try {
-    const { payload } = await jwtVerify(assertion, keySetFor(issuer), { issuer, audience, algorithms: ["RS256"] });
+    const { payload } = await jwtVerify(assertion, keySetFor(issuer), {
+      issuer,
+      audience,
+      algorithms: ["RS256"],
+    });
     return typeof payload.email === "string" ? { email: userIdFor(payload.email) } : null;
   } catch (error) {
     if (INVALID_ASSERTION_ERRORS.some((type) => error instanceof type)) return null;
@@ -52,12 +60,17 @@ async function verifyAssertion(assertion: string, teamDomain: string, audience: 
   }
 }
 
-export async function resolveAccessUser(assertion: string | undefined, { mcp }: { mcp: boolean }): Promise<AccessUser | null> {
+export async function resolveAccessUser(
+  assertion: string | undefined,
+  { mcp }: { mcp: boolean },
+): Promise<AccessUser | null> {
   if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {
     if (import.meta.env.DEV) return DEV_USER;
     throw new Error("ACCESS_TEAM_DOMAIN and ACCESS_AUD must be set");
   }
-  const audience = mcp ? [env.ACCESS_AUD, env.ACCESS_MCP_AUD].filter((aud) => aud !== undefined) : [env.ACCESS_AUD];
+  const audience = mcp
+    ? [env.ACCESS_AUD, env.ACCESS_MCP_AUD].filter((aud) => aud !== undefined)
+    : [env.ACCESS_AUD];
   return assertion ? verifyAssertion(assertion, env.ACCESS_TEAM_DOMAIN, audience) : null;
 }
 

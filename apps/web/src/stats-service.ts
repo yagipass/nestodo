@@ -14,7 +14,8 @@ export async function statsFor(c: CloudContext) {
 export async function activityOf(userId: string, timeZone: string, now: Date) {
   const { today, since, modifier } = activityWindow(timeZone, now);
   const date = sql<string>`date(${todoEvents.at}, ${modifier})`;
-  const events = (kind: (typeof todoEvents.kind.enumValues)[number]) => sql<number>`sum(${todoEvents.kind} = ${kind})`.as(kind);
+  const events = (kind: (typeof todoEvents.kind.enumValues)[number]) =>
+    sql<number>`sum(${todoEvents.kind} = ${kind})`.as(kind);
   const [counts, [{ open }]] = await db.batch([
     db
       .select({

@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
-import { json, runCron, signedInUser, storedComments, trashedTodoIds, type Comment, type Todo } from "./helpers";
+import {
+  json,
+  runCron,
+  signedInUser,
+  storedComments,
+  trashedTodoIds,
+  type Comment,
+  type Todo,
+} from "./helpers";
 
 const DAILY = "0 18 * * *";
 const DAY = 24 * 60 * 60 * 1000;
@@ -37,7 +45,11 @@ describe("a todo's work log", () => {
 
     const comment = await client.comment(todo.id, "  step 1: clean\n  step 2: rebuild\n");
 
-    expect(comment).toMatchObject({ body: "  step 1: clean\n  step 2: rebuild\n", via: "app", editedAt: null });
+    expect(comment).toMatchObject({
+      body: "  step 1: clean\n  step 2: rebuild\n",
+      via: "app",
+      editedAt: null,
+    });
     expect(comment.at).toMatch(UTC);
   });
 
@@ -47,12 +59,20 @@ describe("a todo's work log", () => {
     const longest = "😀".repeat(5000);
     expect((await client.comment(todo.id, longest)).body).toBe(longest);
 
-    const blank = await client.request(`/api/v1/todos/${todo.id}/comments`, { method: "POST", body: { body: " \n\t" } });
-    const long = await client.request(`/api/v1/todos/${todo.id}/comments`, { method: "POST", body: { body: "😀".repeat(5001) } });
+    const blank = await client.request(`/api/v1/todos/${todo.id}/comments`, {
+      method: "POST",
+      body: { body: " \n\t" },
+    });
+    const long = await client.request(`/api/v1/todos/${todo.id}/comments`, {
+      method: "POST",
+      body: { body: "😀".repeat(5001) },
+    });
 
     expect([blank.status, long.status]).toEqual([400, 400]);
     expect(JSON.stringify(await blank.json())).toContain("Comment must not be empty");
-    expect(JSON.stringify(await long.json())).toContain("Comment must be 10000 characters or fewer");
+    expect(JSON.stringify(await long.json())).toContain(
+      "Comment must be 10000 characters or fewer",
+    );
     expect((await client.todos())[0].commentCount).toBe(1);
   });
 
@@ -61,11 +81,19 @@ describe("a todo's work log", () => {
     const todo = await client.createTodo("call the dentist");
     const comment = await client.comment(todo.id, "no answer");
 
-    const same = await json<{ comment: Comment }>(await client.editComment(comment.id, "no answer"));
+    const same = await json<{ comment: Comment }>(
+      await client.editComment(comment.id, "no answer"),
+    );
     expect(same.comment.editedAt).toBeNull();
 
-    const changed = await json<{ comment: Comment }>(await client.editComment(comment.id, "no answer, try Friday"));
-    expect(changed.comment).toMatchObject({ id: comment.id, body: "no answer, try Friday", at: comment.at });
+    const changed = await json<{ comment: Comment }>(
+      await client.editComment(comment.id, "no answer, try Friday"),
+    );
+    expect(changed.comment).toMatchObject({
+      id: comment.id,
+      body: "no answer, try Friday",
+      at: comment.at,
+    });
     expect(changed.comment.editedAt).toMatch(UTC);
   });
 
@@ -87,10 +115,19 @@ describe("a todo's work log", () => {
     const comment = await owner.comment(todo.id, "step one");
 
     expect((await other.request(`/api/v1/todos/${todo.id}/timeline`)).status).toBe(404);
-    expect((await other.request(`/api/v1/todos/${todo.id}/comments`, { method: "POST", body: { body: "hi" } })).status).toBe(404);
+    expect(
+      (
+        await other.request(`/api/v1/todos/${todo.id}/comments`, {
+          method: "POST",
+          body: { body: "hi" },
+        })
+      ).status,
+    ).toBe(404);
     expect((await other.editComment(comment.id, "changed")).status).toBe(404);
     expect((await other.deleteComment(comment.id)).status).toBe(404);
-    expect((await owner.timeline(todo.id)).filter((item) => item.type === "comment")).toMatchObject([{ body: "step one" }]);
+    expect((await owner.timeline(todo.id)).filter((item) => item.type === "comment")).toMatchObject(
+      [{ body: "step one" }],
+    );
   });
 });
 
@@ -99,7 +136,10 @@ describe("undoing a delete", () => {
     const client = await signedInUser();
     await client.createTodo("before");
     const trip = await client.createTodo("trip", { comment: "late May" });
-    const hotel = await client.createTodo("hotel", { parentId: trip.id, comment: "near the station" });
+    const hotel = await client.createTodo("hotel", {
+      parentId: trip.id,
+      comment: "near the station",
+    });
     await client.patch(hotel.id, { completed: true });
     await client.patch(trip.id, { collapsed: true });
     await client.createTodo("after");
@@ -188,11 +228,15 @@ describe("undoing a delete", () => {
     const [, comment] = await client.timeline(todo.id);
     await client.request(`/api/v1/todos/${todo.id}`, { method: "DELETE" });
 
-    expect((await client.editComment((comment as Comment).id, "changed while deleted")).status).toBe(404);
+    expect(
+      (await client.editComment((comment as Comment).id, "changed while deleted")).status,
+    ).toBe(404);
     expect((await client.deleteComment((comment as Comment).id)).status).toBe(404);
 
     await client.restore(todo.id);
-    expect((await client.timeline(todo.id)).filter((item) => item.type === "comment")).toMatchObject([{ body: "call on Monday" }]);
+    expect(
+      (await client.timeline(todo.id)).filter((item) => item.type === "comment"),
+    ).toMatchObject([{ body: "call on Monday" }]);
   });
 
   it("forgets a deleted todo and its comments 8 days after the delete, once no undo can reach it", async () => {
@@ -220,10 +264,14 @@ describe("searching comments", () => {
     await client.comment(kitchen.id, "the Quote from B is lower");
     const bath = await client.createTodo("bath", { comment: "pick a floor" });
 
-    expect(await client.search("quote")).toEqual([{ id: kitchen.id, comment: "asked for a quote" }]);
+    expect(await client.search("quote")).toEqual([
+      { id: kitchen.id, comment: "asked for a quote" },
+    ]);
     expect(await client.search("見積")).toEqual([]);
     await client.comment(bath.id, "見積もりはキッチンと一緒");
-    expect(await client.search("見積")).toEqual([{ id: bath.id, comment: "見積もりはキッチンと一緒" }]);
+    expect(await client.search("見積")).toEqual([
+      { id: bath.id, comment: "見積もりはキッチンと一緒" },
+    ]);
   });
 
   it("matches % and _ as the characters typed, not as wildcards", async () => {

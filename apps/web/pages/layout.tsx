@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Link, useRouter, useShared } from "@void/react";
 import { startAnalytics } from "../src/analytics";
 import { Icon } from "../src/icons";
@@ -57,7 +65,12 @@ const SHORTCUTS: { name: string; shortcuts: Shortcut[] }[] = [
 function isOnBackdrop(event: MouseEvent<HTMLDialogElement>) {
   if (event.target !== event.currentTarget) return false;
   const box = event.currentTarget.getBoundingClientRect();
-  return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  return (
+    event.clientX < box.left ||
+    event.clientX > box.right ||
+    event.clientY < box.top ||
+    event.clientY > box.bottom
+  );
 }
 
 export function useBackdropClose(): Pick<ComponentProps<"dialog">, "onPointerDown" | "onClick"> {
@@ -72,14 +85,31 @@ export function useBackdropClose(): Pick<ComponentProps<"dialog">, "onPointerDow
   };
 }
 
-function ShortcutsDialog({ ref, onClose }: { ref: RefObject<HTMLDialogElement | null>; onClose: () => void }) {
+function ShortcutsDialog({
+  ref,
+  onClose,
+}: {
+  ref: RefObject<HTMLDialogElement | null>;
+  onClose: () => void;
+}) {
   const backdrop = useBackdropClose();
 
   return (
-    <dialog ref={ref} className="shortcuts" aria-labelledby="shortcuts-title" onClose={onClose} {...backdrop}>
+    <dialog
+      ref={ref}
+      className="shortcuts"
+      aria-labelledby="shortcuts-title"
+      onClose={onClose}
+      {...backdrop}
+    >
       <div className="shortcuts-head">
         <h2 id="shortcuts-title">Keyboard shortcuts</h2>
-        <button type="button" className="icon-button" aria-label="Close" onClick={() => ref.current?.close()}>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Close"
+          onClick={() => ref.current?.close()}
+        >
           <Icon name="close" size={18} />
         </button>
       </div>
@@ -92,7 +122,15 @@ function ShortcutsDialog({ ref, onClose }: { ref: RefObject<HTMLDialogElement | 
                 <li key={`${action} ${keys}`}>
                   {action}
                   <span className="shortcut-keys">
-                    {keys.split(" ").map((key, index) => (key === "/" && index > 0 ? <span key={index}>/</span> : <kbd key={index}>{key}</kbd>))}
+                    {keys
+                      .split(" ")
+                      .map((key, index) =>
+                        key === "/" && index > 0 ? (
+                          <span key={index}>/</span>
+                        ) : (
+                          <kbd key={index}>{key}</kbd>
+                        ),
+                      )}
                     {note && <span>{note}</span>}
                   </span>
                 </li>
@@ -108,7 +146,16 @@ function ShortcutsDialog({ ref, onClose }: { ref: RefObject<HTMLDialogElement | 
 export function Avatar({ url, size }: { url: string | null; size: number }) {
   const [broken, setBroken] = useState<string | null>(null);
   if (url === null || broken === url) return <Icon name="account" size={Math.round(size * 0.75)} />;
-  return <img className="avatar" src={url} alt="" width={size} height={size} onError={() => setBroken(url)} />;
+  return (
+    <img
+      className="avatar"
+      src={url}
+      alt=""
+      width={size}
+      height={size}
+      onError={() => setBroken(url)}
+    />
+  );
 }
 
 function AccountMenu({ email, profile }: { email: string; profile: Profile | null }) {
@@ -155,11 +202,19 @@ function AccountMenu({ email, profile }: { email: string; profile: Profile | nul
           <p className="account-email">{email}</p>
         </div>
         <hr />
-        <Link href="/stats" aria-current={path === "/stats" ? "page" : undefined} onClick={() => setOpen(false)}>
+        <Link
+          href="/stats"
+          aria-current={path === "/stats" ? "page" : undefined}
+          onClick={() => setOpen(false)}
+        >
           <Icon name="stats" size={18} />
           Stats
         </Link>
-        <Link href="/settings" aria-current={path === "/settings" ? "page" : undefined} onClick={() => setOpen(false)}>
+        <Link
+          href="/settings"
+          aria-current={path === "/settings" ? "page" : undefined}
+          onClick={() => setOpen(false)}
+        >
           <Icon name="settings" size={18} />
           Settings
         </Link>

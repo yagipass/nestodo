@@ -34,7 +34,11 @@ export function clampIndex(index: number | undefined, siblingCount: number) {
 export function isWithin(rows: readonly Placed[], id: number, ancestorId: number) {
   const parents = new Map(rows.map((row) => [row.id, row.parentId]));
   const seen = new Set<number>();
-  for (let current: number | null | undefined = id; current != null; current = parents.get(current)) {
+  for (
+    let current: number | null | undefined = id;
+    current != null;
+    current = parents.get(current)
+  ) {
     if (current === ancestorId) return true;
     if (seen.has(current)) return false;
     seen.add(current);
@@ -45,7 +49,12 @@ export function isWithin(rows: readonly Placed[], id: number, ancestorId: number
 export function depthOf(rows: readonly Placed[], id: number) {
   const parents = new Map(rows.map((row) => [row.id, row.parentId]));
   const seen = new Set<number>();
-  for (let current: number | null | undefined = id; current != null && !seen.has(current); current = parents.get(current)) seen.add(current);
+  for (
+    let current: number | null | undefined = id;
+    current != null && !seen.has(current);
+    current = parents.get(current)
+  )
+    seen.add(current);
   return seen.size;
 }
 
@@ -81,7 +90,11 @@ function reachingAny(rows: readonly Placed[], ancestorIds: ReadonlySet<number>) 
   for (const row of rows) {
     const path = new Set<number>();
     let found = false;
-    for (let current: number | null | undefined = row.id; current != null; current = parents.get(current)) {
+    for (
+      let current: number | null | undefined = row.id;
+      current != null;
+      current = parents.get(current)
+    ) {
       const known = reaches.get(current);
       if (known !== undefined) {
         found = known;
@@ -99,20 +112,36 @@ function reachingAny(rows: readonly Placed[], ancestorIds: ReadonlySet<number>) 
   return reaches;
 }
 
-type Commented = Placed & { title: string; comments: readonly string[]; completedAt: string | null; createdAt: string };
+type Commented = Placed & {
+  title: string;
+  comments: readonly string[];
+  completedAt: string | null;
+  createdAt: string;
+};
 
 function isLinkOnly(comment: string) {
   return /^https?:\/\/\S+$/i.test(comment.trim());
 }
 
 export function awaitingCommentWindow(now: Date) {
-  return { since: sqliteTime(now.getTime() - 13 * MINUTE), until: sqliteTime(now.getTime() - 3 * MINUTE) };
+  return {
+    since: sqliteTime(now.getTime() - 13 * MINUTE),
+    until: sqliteTime(now.getTime() - 3 * MINUTE),
+  };
 }
 
-export function todosAwaitingComment<T extends Commented>(rows: readonly T[], rootTitle: string, now: Date): T[] {
+export function todosAwaitingComment<T extends Commented>(
+  rows: readonly T[],
+  rootTitle: string,
+  now: Date,
+): T[] {
   const { since, until } = awaitingCommentWindow(now);
   const parents = new Set(rows.map((row) => row.parentId));
-  const roots = new Set(rows.filter((row) => row.parentId === null && row.title.trim() === rootTitle).map((row) => row.id));
+  const roots = new Set(
+    rows
+      .filter((row) => row.parentId === null && row.title.trim() === rootTitle)
+      .map((row) => row.id),
+  );
   const underRoot = reachingAny(rows, roots);
   return rows.filter(
     (row) =>

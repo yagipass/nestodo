@@ -19,14 +19,18 @@ export function imageUrl(id: string) {
 
 export function imageNameProblem(name: string | null) {
   if (name === null) return "Enter a name";
-  if (name.length > MAX_IMAGE_NAME_LENGTH) return `The name must be ${MAX_IMAGE_NAME_LENGTH} characters or fewer`;
+  if (name.length > MAX_IMAGE_NAME_LENGTH)
+    return `The name must be ${MAX_IMAGE_NAME_LENGTH} characters or fewer`;
   if (hasUnsafeCharacters(name)) return "The name cannot contain control or invisible characters";
   return null;
 }
 
 export function nameFromFile(fileName: string) {
   let name = "";
-  for (const char of fileName.replace(/\.[^.]*$/, "").normalize("NFC").trim()) {
+  for (const char of fileName
+    .replace(/\.[^.]*$/, "")
+    .normalize("NFC")
+    .trim()) {
     if (name.length + char.length > MAX_IMAGE_NAME_LENGTH) break;
     name += char;
   }

@@ -12,7 +12,9 @@ describe("installing the site as a desktop app", () => {
 
   it("serves every icon the manifest names so the app does not install without one", async () => {
     const user = await signedInUser();
-    const manifest = await json<{ icons: { src: string }[] }>(await user.request("/manifest.webmanifest"));
+    const manifest = await json<{ icons: { src: string }[] }>(
+      await user.request("/manifest.webmanifest"),
+    );
 
     expect(manifest.icons.length).toBeGreaterThan(0);
     for (const icon of manifest.icons) {

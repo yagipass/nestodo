@@ -2,7 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ImageIcon } from "./image-icons";
 import { ICON_CHOICES, imageIcon, imageIdOf, isIcon, isTodoIcon, shownIcon } from "./todo-icon";
 
-const CAT: ImageIcon = { id: "3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b", name: "ミケ", url: "/api/v1/icons/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b/image" };
+const CAT: ImageIcon = {
+  id: "3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b",
+  name: "ミケ",
+  url: "/api/v1/icons/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b/image",
+};
 
 describe("isIcon", () => {
   it("accepts every emoji the picker offers, so choosing one can never be refused by the server", () => {
@@ -12,7 +16,8 @@ describe("isIcon", () => {
   });
 
   it("accepts emoji built from several code points, which the OS palette inserts as one symbol", () => {
-    for (const emoji of ["🗑️", "❤️", "1️⃣", "☝🏻", "🇯🇵", "👩‍👩‍👧", "🏴󠁧󠁢󠁥󠁮󠁧󠁿"]) expect(isIcon(emoji), emoji).toBe(true);
+    for (const emoji of ["🗑️", "❤️", "1️⃣", "☝🏻", "🇯🇵", "👩‍👩‍👧", "🏴󠁧󠁢󠁥󠁮󠁧󠁿"])
+      expect(isIcon(emoji), emoji).toBe(true);
   });
 
   it("refuses letters, kana and symbols, so the slot before a title only ever holds an emoji", () => {
@@ -24,7 +29,8 @@ describe("isIcon", () => {
   });
 
   it("refuses two emoji or an emoji with a trailing space, so the icon stays one fixed-size symbol", () => {
-    for (const text of ["🛒🛒", "🛒 ", " 🛒", ""]) expect(isIcon(text), JSON.stringify(text)).toBe(false);
+    for (const text of ["🛒🛒", "🛒 ", " 🛒", ""])
+      expect(isIcon(text), JSON.stringify(text)).toBe(false);
   });
 
   it("refuses the typed form reserved for later icon kinds, so no client can store one before every app understands it", () => {
@@ -40,7 +46,13 @@ describe("isTodoIcon", () => {
   });
 
   it("refuses an image reference without a well-formed id, so a typo is refused before any lookup", () => {
-    for (const text of ["image:", "image:cat", `image:${CAT.id.toUpperCase()}`, `image:${CAT.id} `, `IMAGE:${CAT.id}`]) {
+    for (const text of [
+      "image:",
+      "image:cat",
+      `image:${CAT.id.toUpperCase()}`,
+      `image:${CAT.id} `,
+      `IMAGE:${CAT.id}`,
+    ]) {
       expect(isTodoIcon(text), text).toBe(false);
     }
   });

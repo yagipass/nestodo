@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vite-plus/test";
-import { avatarProblem, avatarTypeOf, isAvatarId, MAX_AVATAR_BYTES, MAX_NAME_LENGTH, nameProblem, normalizeName } from "./profiles";
+import {
+  avatarProblem,
+  avatarTypeOf,
+  isAvatarId,
+  MAX_AVATAR_BYTES,
+  MAX_NAME_LENGTH,
+  nameProblem,
+  normalizeName,
+} from "./profiles";
 
 const bytes = (...values: (number | string)[]) =>
-  Uint8Array.from(values.flatMap((value) => (typeof value === "string" ? [...value].map((char) => char.charCodeAt(0)) : [value])));
+  Uint8Array.from(
+    values.flatMap((value) =>
+      typeof value === "string" ? [...value].map((char) => char.charCodeAt(0)) : [value],
+    ),
+  );
 
 const PNG = bytes(0x89, "PNG\r\n\x1a\n", 0, 0, 0, 13);
 const JPEG = bytes(0xff, 0xd8, 0xff, 0xe0);
@@ -66,7 +78,11 @@ describe("avatarTypeOf", () => {
   });
 
   it("refuses SVG and HTML, which could run script when opened from this site", () => {
-    expect(avatarTypeOf(bytes('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))).toBeNull();
+    expect(
+      avatarTypeOf(
+        bytes('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
+      ),
+    ).toBeNull();
     expect(avatarTypeOf(bytes("<!doctype html><script>alert(1)</script>"))).toBeNull();
   });
 

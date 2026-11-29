@@ -21,13 +21,27 @@ export type Todo = {
 
 export type CommentImage = { id: string; url: string };
 
-export type Comment = { id: number; body: string; via: "app" | "mcp"; at: string; editedAt: string | null; images: CommentImage[] };
+export type Comment = {
+  id: number;
+  body: string;
+  via: "app" | "mcp";
+  at: string;
+  editedAt: string | null;
+  images: CommentImage[];
+};
 
-export type TimelineItem = { type: "event"; kind: "created" | "completed" | "reopened"; at: string } | ({ type: "comment" } & Comment);
+export type TimelineItem =
+  | { type: "event"; kind: "created" | "completed" | "reopened"; at: string }
+  | ({ type: "comment" } & Comment);
 
 export type Day = { date: string; added: number; completed: number; open: number };
 
-export type ArchivedTodo = { path: string[]; title: string; createdAt: string; completedAt: string };
+export type ArchivedTodo = {
+  path: string[];
+  title: string;
+  createdAt: string;
+  completedAt: string;
+};
 
 export type WebhookHeader = { name: string; value: string; secret: boolean };
 
@@ -66,7 +80,9 @@ export async function runCron(cron: string, at: Date) {
 
 function localDatabase(options: { readOnly: boolean }) {
   const dir = join(stateDir, "v3", "d1", "miniflare-D1DatabaseObject");
-  const [file] = readdirSync(dir).filter((name) => name.endsWith(".sqlite") && name !== "metadata.sqlite");
+  const [file] = readdirSync(dir).filter(
+    (name) => name.endsWith(".sqlite") && name !== "metadata.sqlite",
+  );
   return new DatabaseSync(join(dir, file), options);
 }
 
@@ -106,7 +122,9 @@ export function archiveDirectly(id: number, email: string) {
   const database = localDatabase({ readOnly: false });
   try {
     database
-      .prepare("INSERT INTO archived_todos (id, user_id, path, title, created_at, completed_at) VALUES (?, ?, '[]', '', '', '')")
+      .prepare(
+        "INSERT INTO archived_todos (id, user_id, path, title, created_at, completed_at) VALUES (?, ?, '[]', '', '', '')",
+      )
       .run(id, email);
   } finally {
     database.close();
@@ -116,7 +134,9 @@ export function archiveDirectly(id: number, email: string) {
 export function storedComments(email: string) {
   const database = localDatabase({ readOnly: true });
   try {
-    return database.prepare("SELECT todo_id AS todoId, body FROM todo_comments WHERE user_id = ? ORDER BY id").all(email) as { todoId: number; body: string }[];
+    return database
+      .prepare("SELECT todo_id AS todoId, body FROM todo_comments WHERE user_id = ? ORDER BY id")
+      .all(email) as { todoId: number; body: string }[];
   } finally {
     database.close();
   }
@@ -129,7 +149,11 @@ export function storedObjectKeys(prefix: string) {
     .flatMap((file) => {
       const database = new DatabaseSync(join(dir, file), { readOnly: true });
       try {
-        return (database.prepare("SELECT key FROM _mf_objects WHERE key LIKE ? ORDER BY key").all(`${prefix}%`) as { key: string }[]).map((row) => row.key);
+        return (
+          database
+            .prepare("SELECT key FROM _mf_objects WHERE key LIKE ? ORDER BY key")
+            .all(`${prefix}%`) as { key: string }[]
+        ).map((row) => row.key);
       } finally {
         database.close();
       }
@@ -139,7 +163,11 @@ export function storedObjectKeys(prefix: string) {
 export function trashedTodoIds(email: string) {
   const database = localDatabase({ readOnly: true });
   try {
-    return (database.prepare("SELECT id FROM trashed_todos WHERE user_id = ? ORDER BY id").all(email) as { id: number }[]).map((row) => row.id);
+    return (
+      database.prepare("SELECT id FROM trashed_todos WHERE user_id = ? ORDER BY id").all(email) as {
+        id: number;
+      }[]
+    ).map((row) => row.id);
   } finally {
     database.close();
   }
@@ -157,7 +185,9 @@ export function deleteAllWebhooks() {
 export function corruptStoredWebhook(email: string) {
   const database = localDatabase({ readOnly: false });
   try {
-    database.prepare("UPDATE webhooks SET target = ? WHERE user_id = ?").run(btoa("not what was sealed"), email);
+    database
+      .prepare("UPDATE webhooks SET target = ? WHERE user_id = ?")
+      .run(btoa("not what was sealed"), email);
   } finally {
     database.close();
   }
@@ -234,7 +264,15 @@ export class Session {
 
   async request(
     pathOrUrl: string,
-    init: { method?: string; body?: unknown; contentType?: string; page?: boolean; origin?: string | null; secFetchSite?: string; cookie?: string } = {},
+    init: {
+      method?: string;
+      body?: unknown;
+      contentType?: string;
+      page?: boolean;
+      origin?: string | null;
+      secFetchSite?: string;
+      cookie?: string;
+    } = {},
   ) {
     const headers: Record<string, string> = {};
     if (init.origin !== null) headers.Origin = init.origin ?? baseUrl;
@@ -255,7 +293,9 @@ export class Session {
   async page(cookie?: string) {
     const res = await this.request("/", { page: true, cookie });
     expect(res.status).toBe(200);
-    return pageData<{ props: { todos: Todo[]; icons: ImageIcon[]; showDone: boolean } }>(await res.text()).props;
+    return pageData<{ props: { todos: Todo[]; icons: ImageIcon[]; showDone: boolean } }>(
+      await res.text(),
+    ).props;
   }
 
   async todos(): Promise<Todo[]> {
@@ -264,7 +304,10 @@ export class Session {
     return (await json<{ todos: Todo[] }>(res)).todos;
   }
 
-  async createTodo(title: string, fields: { comment?: string; icon?: string; parentId?: number | null; index?: number } = {}): Promise<Todo> {
+  async createTodo(
+    title: string,
+    fields: { comment?: string; icon?: string; parentId?: number | null; index?: number } = {},
+  ): Promise<Todo> {
     const res = await this.request("/api/v1/todos", { method: "POST", body: { title, ...fields } });
     expect(res.status).toBe(201);
     return (await json<{ todo: Todo }>(res)).todo;
@@ -281,7 +324,10 @@ export class Session {
   }
 
   async comment(id: number, body: string): Promise<Comment> {
-    const res = await this.request(`/api/v1/todos/${id}/comments`, { method: "POST", body: { body } });
+    const res = await this.request(`/api/v1/todos/${id}/comments`, {
+      method: "POST",
+      body: { body },
+    });
     expect(res.status).toBe(201);
     return (await json<{ comment: Comment }>(res)).comment;
   }
@@ -330,7 +376,14 @@ export class Session {
   async settings(cookie?: string) {
     const res = await this.request("/settings", { page: true, cookie });
     expect(res.status).toBe(200);
-    return pageData<{ props: { available: boolean; webhook: WebhookSettings | null; analytics: boolean; appearance: string } }>(await res.text()).props;
+    return pageData<{
+      props: {
+        available: boolean;
+        webhook: WebhookSettings | null;
+        analytics: boolean;
+        appearance: string;
+      };
+    }>(await res.text()).props;
   }
 
   async analytics() {
@@ -343,8 +396,18 @@ export class Session {
     return this.request("/api/v1/analytics", { method: "PUT", body: { enabled } });
   }
 
-  saveWebhook(body: { url: string; urlSecret?: boolean; token: string | null; headers?: WebhookHeader[]; project: string }) {
-    return this.request("/settings?save", { method: "POST", page: true, body: { urlSecret: true, headers: [], ...body } });
+  saveWebhook(body: {
+    url: string;
+    urlSecret?: boolean;
+    token: string | null;
+    headers?: WebhookHeader[];
+    project: string;
+  }) {
+    return this.request("/settings?save", {
+      method: "POST",
+      page: true,
+      body: { urlSecret: true, headers: [], ...body },
+    });
   }
 
   removeWebhook() {
@@ -355,8 +418,18 @@ export class Session {
     return this.request("/api/v1/webhook", { origin: null });
   }
 
-  apiSaveWebhook(body: { url: string; urlSecret?: boolean; token: string | null; headers?: WebhookHeader[]; project: string }) {
-    return this.request("/api/v1/webhook", { method: "PUT", origin: null, body: { urlSecret: true, headers: [], ...body } });
+  apiSaveWebhook(body: {
+    url: string;
+    urlSecret?: boolean;
+    token: string | null;
+    headers?: WebhookHeader[];
+    project: string;
+  }) {
+    return this.request("/api/v1/webhook", {
+      method: "PUT",
+      origin: null,
+      body: { urlSecret: true, headers: [], ...body },
+    });
   }
 
   apiRemoveWebhook() {
@@ -372,7 +445,8 @@ export class Session {
   async pageProfile() {
     const res = await this.request("/settings", { page: true });
     expect(res.status).toBe(200);
-    return pageData<{ shared: { auth: { profile: Profile | null } } }>(await res.text()).shared.auth.profile;
+    return pageData<{ shared: { auth: { profile: Profile | null } } }>(await res.text()).shared.auth
+      .profile;
   }
 
   saveName(name: unknown) {
@@ -404,7 +478,10 @@ export class Session {
   addImage(name: unknown, image: Uint8Array | string = png([200, 80, 160])) {
     return this.request("/api/v1/icons", {
       method: "POST",
-      body: { name, image: typeof image === "string" ? image : Buffer.from(image).toString("base64") },
+      body: {
+        name,
+        image: typeof image === "string" ? image : Buffer.from(image).toString("base64"),
+      },
     });
   }
 

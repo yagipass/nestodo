@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { PAGE_HEADERS } from "./pages-client";
 
-export type DevServer = { baseUrl: string; triggerToken: string; stateDir: string; stop: () => Promise<void> };
+export type DevServer = {
+  baseUrl: string;
+  triggerToken: string;
+  stateDir: string;
+  stop: () => Promise<void>;
+};
 
 const projectRoot = resolve(import.meta.dirname, "..");
 const localDbPointer = join(projectRoot, ".void", "local-d1.json");
@@ -61,7 +66,10 @@ export async function startDevServer(env: Record<string, string>): Promise<DevSe
       await stop();
       throw new Error(`dev server did not become ready in time:\n${output}`);
     }
-    const ready = await fetch(baseUrl).then((res) => res.status < 500, () => false);
+    const ready = await fetch(baseUrl).then(
+      (res) => res.status < 500,
+      () => false,
+    );
     if (ready) break;
     await new Promise((wait) => setTimeout(wait, 500));
   }
@@ -71,7 +79,12 @@ export async function startDevServer(env: Record<string, string>): Promise<DevSe
     await stop();
     throw error;
   }
-  return { baseUrl, triggerToken: (await readFile(triggerTokenFile, "utf-8")).trim(), stateDir, stop };
+  return {
+    baseUrl,
+    triggerToken: (await readFile(triggerTokenFile, "utf-8")).trim(),
+    stateDir,
+    stop,
+  };
 }
 
 const warmUpRequests: { path: string; method?: string; body?: unknown }[] = [

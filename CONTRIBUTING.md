@@ -12,23 +12,23 @@ Install [Nix](https://nixos.org/) with flakes and [direnv](https://direnv.net/),
 
 ## Build and test
 
-| Command | Purpose |
-|---|---|
-| `nix flake check` | run the formatters and git hooks over every tracked file, as CI does |
-| `nix run --inputs-from . nixpkgs#gitleaks -- git --log-opts="--full-history --all --diff-filter=uxdb --diff-merges=first-parent" --redact --verbose` | scan every commit for secrets, as CI does |
+| Command                                                                                                                                              | Purpose                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `nix flake check`                                                                                                                                    | run the formatters and git hooks over every tracked file, as CI does |
+| `nix run --inputs-from . nixpkgs#gitleaks -- git --log-opts="--full-history --all --diff-filter=uxdb --diff-merges=first-parent" --redact --verbose` | scan every commit for secrets, as CI does                            |
 
 ### Web
 
 Run these in `apps/web`.
 
-| Command | Purpose |
-|---|---|
-| `pnpm exec vp dev` | serve the app at <http://localhost:5173>, signed in as `dev@localhost` |
-| `pnpm exec void db generate` | generate a migration after changing `db/schema.ts`, then commit it |
-| `pnpm exec void prepare` | generate `.void/`, which the type checks need |
-| `pnpm exec tsc --noEmit && pnpm exec tsc --noEmit -p e2e` | type-check the app and the e2e tests |
-| `pnpm exec vp build` | build the app |
-| `pnpm exec vp test run` | run the unit and e2e tests |
+| Command                                                   | Purpose                                                                |
+| --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `pnpm exec vp dev`                                        | serve the app at <http://localhost:5173>, signed in as `dev@localhost` |
+| `pnpm exec void db generate`                              | generate a migration after changing `db/schema.ts`, then commit it     |
+| `pnpm exec void prepare`                                  | generate `.void/`, which the type checks need                          |
+| `pnpm exec tsc --noEmit && pnpm exec tsc --noEmit -p e2e` | type-check the app and the e2e tests                                   |
+| `pnpm exec vp build`                                      | build the app                                                          |
+| `pnpm exec vp test run`                                   | run the unit and e2e tests                                             |
 
 CI runs `void prepare`, both type checks, `vp build` and `vp test run`.
 
@@ -36,12 +36,12 @@ CI runs `void prepare`, both type checks, `vp build` and `vp test run`.
 
 Run these in `apps/cli`.
 
-| Command | Purpose |
-|---|---|
-| `cargo clippy --locked --all-targets -- -D warnings` | lint, as CI does |
-| `cargo test --locked` | run the tests, as CI does |
-| `NESTODO_E2E_BASE_URL=http://localhost:5173 cargo test -- --ignored` | run the end-to-end tests against `vp dev` |
-| `cargo run -- --base-url http://localhost:5173 list` | run a command against `vp dev`, without signing in, or set `NESTODO_BASE_URL` instead of passing `--base-url` |
+| Command                                                              | Purpose                                                                                                       |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `cargo clippy --locked --all-targets -- -D warnings`                 | lint, as CI does                                                                                              |
+| `cargo test --locked`                                                | run the tests, as CI does                                                                                     |
+| `NESTODO_E2E_BASE_URL=http://localhost:5173 cargo test -- --ignored` | run the end-to-end tests against `vp dev`                                                                     |
+| `cargo run -- --base-url http://localhost:5173 list`                 | run a command against `vp dev`, without signing in, or set `NESTODO_BASE_URL` instead of passing `--base-url` |
 
 CI also builds the Nix package with `nix build .#nestodo` on macOS (Apple silicon) and Linux (x86_64 and arm64), and pushes it to the `nestodo` Cachix cache from `main`.
 
@@ -49,12 +49,12 @@ CI also builds the Nix package with `nix build .#nestodo` on macOS (Apple silico
 
 The desktop app is built with [GPUI](https://www.gpui.rs) and runs on macOS. It is its own Cargo workspace, so its GUI dependencies stay out of the CLI's `Cargo.lock` and Nix package. Run these in `apps/desktop`.
 
-| Command | Purpose |
-|---|---|
-| `cargo clippy --locked --all-targets -- -D warnings` | lint, as CI does |
-| `cargo test --locked` | run the unit tests and the UI tests, which drive the outline with simulated keystrokes against an in-memory server, as CI does |
-| `cargo run` | run the app |
-| `./bundle.sh` | build `target/release/Nestodo.app` |
+| Command                                              | Purpose                                                                                                                        |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `cargo clippy --locked --all-targets -- -D warnings` | lint, as CI does                                                                                                               |
+| `cargo test --locked`                                | run the unit tests and the UI tests, which drive the outline with simulated keystrokes against an in-memory server, as CI does |
+| `cargo run`                                          | run the app                                                                                                                    |
+| `./bundle.sh`                                        | build `target/release/Nestodo.app`                                                                                             |
 
 The app asks for the address of your server on first launch. To use `vp dev`, start it in `apps/web` with `pnpm exec vp dev --host 127.0.0.1` and enter `http://127.0.0.1:5173`. The app accepts `http://` only for `localhost`, `127.0.0.1` and `[::1]`. `cargo run` and the installed app share the saved server.
 
@@ -64,12 +64,12 @@ CI runs the lint and the tests on macOS (Apple silicon). CI also builds the Nix 
 
 Run these in `apps/android`. The app asks for the address of your server on first launch.
 
-| Command | Purpose |
-|---|---|
-| `./gradlew spotlessApply` | format Kotlin with ktfmt |
+| Command                                      | Purpose                                                        |
+| -------------------------------------------- | -------------------------------------------------------------- |
+| `./gradlew spotlessApply`                    | format Kotlin with ktfmt                                       |
 | `./gradlew spotlessCheck test assembleDebug` | check the formatting, run the unit tests and build, as CI does |
-| `./gradlew installDebug` | build and install on every connected device |
-| `./gradlew installRelease` | the same, minified with R8 so it scrolls smoothly |
+| `./gradlew installDebug`                     | build and install on every connected device                    |
+| `./gradlew installRelease`                   | the same, minified with R8 so it scrolls smoothly              |
 
 The release build is signed with the debug key, so it installs over a debug build and keeps the sign-in. Set `ANDROID_SERIAL` to install on one device only.
 

@@ -1,4 +1,13 @@
-import { applyOps, sameOutline, splitsPair, undoFor, type Change, type Focus, type Op, type Outline } from "./outline";
+import {
+  applyOps,
+  sameOutline,
+  splitsPair,
+  undoFor,
+  type Change,
+  type Focus,
+  type Op,
+  type Outline,
+} from "./outline";
 
 const LIMIT = 50;
 const TYPING_PAUSE = 1000;
@@ -13,8 +22,13 @@ function editEnd(before: string, after: string) {
   while (prefix < max && before[prefix] === after[prefix]) prefix++;
   if (splitsPair(before, prefix) || splitsPair(after, prefix)) prefix--;
   let suffix = 0;
-  while (suffix < max - prefix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++;
-  if (splitsPair(before, before.length - suffix) || splitsPair(after, after.length - suffix)) suffix--;
+  while (
+    suffix < max - prefix &&
+    before[before.length - 1 - suffix] === after[after.length - 1 - suffix]
+  )
+    suffix++;
+  if (splitsPair(before, before.length - suffix) || splitsPair(after, after.length - suffix))
+    suffix--;
   return before.length - suffix;
 }
 
@@ -31,9 +45,11 @@ export class UndoHistory {
     const now = this.now();
     const top = this.steps.at(-1);
     const typing = top?.typing;
-    const going = typing && typing.key === key && (typing.composing || now - typing.at <= TYPING_PAUSE);
+    const going =
+      typing && typing.key === key && (typing.composing || now - typing.at <= TYPING_PAUSE);
     const original = going ? typing.original : before[key].title;
-    const step = top && going ? top : this.push({ ops: [{ type: "title", key, title: original }], after });
+    const step =
+      top && going ? top : this.push({ ops: [{ type: "title", key, title: original }], after });
     step.after = after;
     step.focus = { key, pos: editEnd(original, after[key].title) };
     step.typing = { key, original, at: now, composing };

@@ -1,5 +1,16 @@
 import { beforeEach, describe, expect, inject, it } from "vite-plus/test";
-import { corruptStoredWebhook, deleteAllWebhooks, json, runCron, Session, signedInUser, storedWebhook, triggerCron, type WebhookHeader, type WebhookSettings } from "./helpers";
+import {
+  corruptStoredWebhook,
+  deleteAllWebhooks,
+  json,
+  runCron,
+  Session,
+  signedInUser,
+  storedWebhook,
+  triggerCron,
+  type WebhookHeader,
+  type WebhookSettings,
+} from "./helpers";
 import { pageData } from "./pages-client";
 
 const EVERY_TEN_MINUTES = "*/10 * * * *";
@@ -8,7 +19,14 @@ const PROJECT = "Side projects";
 
 const receiver = inject("receiver");
 
-type Received = { path: string; authorization?: string; version?: string; apiKey?: string; contentType?: string; body: unknown };
+type Received = {
+  path: string;
+  authorization?: string;
+  version?: string;
+  apiKey?: string;
+  contentType?: string;
+  body: unknown;
+};
 
 function later(ms: number) {
   return new Date(Date.now() + ms);
@@ -50,7 +68,11 @@ beforeEach(async () => {
 describe("sending waiting todos to a webhook", () => {
   it("sends a todo's title and comments with the token once it has sat 3 minutes with nothing but a link, so the receiver can act without reading the app", async () => {
     const client = await memberWithWebhook(hook("mine"), "e2e-token");
-    const todo = await addUnderProject(client, "read the Workers changelog", "https://developers.cloudflare.com/workers/");
+    const todo = await addUnderProject(
+      client,
+      "read the Workers changelog",
+      "https://developers.cloudflare.com/workers/",
+    );
 
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
 
@@ -62,28 +84,53 @@ describe("sending waiting todos to a webhook", () => {
         body: {
           event: "todos.awaiting_note",
           project: PROJECT,
-          todos: [{ id: todo.id, title: "read the Workers changelog", comments: ["https://developers.cloudflare.com/workers/"] }],
+          todos: [
+            {
+              id: todo.id,
+              title: "read the Workers changelog",
+              comments: ["https://developers.cloudflare.com/workers/"],
+            },
+          ],
         },
       },
     ]);
-    expect((await client.settings()).webhook).toMatchObject({ lastError: null, lastSentAt: expect.any(String) });
+    expect((await client.settings()).webhook).toMatchObject({
+      lastError: null,
+      lastSentAt: expect.any(String),
+    });
   });
 
   it("leaves out a comment that is only pictures, which the receiver could not see, instead of sending it as empty text", async () => {
     const client = await memberWithWebhook(hook("mine"));
-    const todo = await addUnderProject(client, "read the Workers changelog", "https://developers.cloudflare.com/workers/");
+    const todo = await addUnderProject(
+      client,
+      "read the Workers changelog",
+      "https://developers.cloudflare.com/workers/",
+    );
     await client.postComment(todo.id, { images: [(await client.uploadedCommentImage()).id] });
 
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
 
     expect((await received()).map(({ body }) => body)).toMatchObject([
-      { todos: [{ id: todo.id, title: "read the Workers changelog", comments: ["https://developers.cloudflare.com/workers/"] }] },
+      {
+        todos: [
+          {
+            id: todo.id,
+            title: "read the Workers changelog",
+            comments: ["https://developers.cloudflare.com/workers/"],
+          },
+        ],
+      },
     ]);
   });
 
   it("sends nothing while every todo under the project has a comment of its own, so the receiver is not called for nothing", async () => {
     const client = await memberWithWebhook(hook("mine"));
-    await addUnderProject(client, "read the Workers changelog", "check what changed in cron triggers");
+    await addUnderProject(
+      client,
+      "read the Workers changelog",
+      "check what changed in cron triggers",
+    );
 
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
 
@@ -99,7 +146,9 @@ describe("sending waiting todos to a webhook", () => {
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
 
     const titlesFor = async (path: string) =>
-      (await received()).filter((call) => call.path === path).flatMap((call) => (call.body as { todos: { id: number }[] }).todos.map((todo) => todo.id));
+      (await received())
+        .filter((call) => call.path === path)
+        .flatMap((call) => (call.body as { todos: { id: number }[] }).todos.map((todo) => todo.id));
     expect(await titlesFor("/hook/alice")).toEqual([alicesTodo.id]);
     expect(await titlesFor("/hook/bob")).toEqual([bobsTodo.id]);
   });
@@ -181,19 +230,34 @@ describe("saving webhook settings", () => {
     expect(page).not.toContain("secret-path");
     expect(page).not.toContain(new URL(receiver.url).host);
     expect(page).not.toContain("e2e-secret-token");
-    expect((await client.settings()).webhook).toMatchObject({ url: null, hasToken: true, unreadable: false, project: PROJECT });
+    expect((await client.settings()).webhook).toMatchObject({
+      url: null,
+      hasToken: true,
+      unreadable: false,
+      project: PROJECT,
+    });
   });
 
   it("shows a URL the member did not mark secret, so it can be read and edited without pasting it again", async () => {
     const client = await signedInUser();
-    await client.saveWebhook({ url: hook("visible-path"), urlSecret: false, token: "", project: PROJECT });
+    await client.saveWebhook({
+      url: hook("visible-path"),
+      urlSecret: false,
+      token: "",
+      project: PROJECT,
+    });
 
     expect((await client.settings()).webhook?.url).toBe(hook("visible-path"));
   });
 
   it("stores a URL and token encrypted even when the URL is not secret, so reading the database does not reveal them", async () => {
     const client = await signedInUser("stored@e2e.test");
-    await client.saveWebhook({ url: hook("secret-path"), urlSecret: false, token: "e2e-secret-token", project: PROJECT });
+    await client.saveWebhook({
+      url: hook("secret-path"),
+      urlSecret: false,
+      token: "e2e-secret-token",
+      project: PROJECT,
+    });
 
     const stored = storedWebhook("stored@e2e.test");
 
@@ -235,7 +299,9 @@ describe("saving webhook settings", () => {
 
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
 
-    expect(await received()).toMatchObject([{ path: "/hook/mine", authorization: "Bearer e2e-token", body: { project: "Work" } }]);
+    expect(await received()).toMatchObject([
+      { path: "/hook/mine", authorization: "Bearer e2e-token", body: { project: "Work" } },
+    ]);
   });
 
   it("replaces only the token when the URL is left blank, so a regenerated token can be saved without pasting the URL again", async () => {
@@ -245,7 +311,9 @@ describe("saving webhook settings", () => {
 
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
 
-    expect(await received()).toMatchObject([{ path: "/hook/mine", authorization: "Bearer new-token" }]);
+    expect(await received()).toMatchObject([
+      { path: "/hook/mine", authorization: "Bearer new-token" },
+    ]);
   });
 
   it("asks for a URL on the first save, since there is nothing to send to yet", async () => {
@@ -260,7 +328,11 @@ describe("saving webhook settings", () => {
   it("refuses a URL that is not http or https, so a typo shows on save instead of failing every send", async () => {
     const client = await signedInUser();
 
-    const res = await client.saveWebhook({ url: "ftp://example.com/hook", token: "", project: PROJECT });
+    const res = await client.saveWebhook({
+      url: "ftp://example.com/hook",
+      token: "",
+      project: PROJECT,
+    });
 
     expect(pageData(await res.text())).toMatchObject({ errors: { url: expect.any(String) } });
     expect((await client.settings()).webhook).toBeNull();
@@ -277,13 +349,25 @@ describe("saving webhook settings", () => {
 
   it("asks for everything again when the saved target can no longer be read, so a rotated key does not fail silently at every send", async () => {
     const client = await signedInUser("unreadable@e2e.test");
-    await client.saveWebhook({ url: hook("mine"), urlSecret: false, token: "e2e-token", headers: [plain("X-Api-Version", "2")], project: PROJECT });
+    await client.saveWebhook({
+      url: hook("mine"),
+      urlSecret: false,
+      token: "e2e-token",
+      headers: [plain("X-Api-Version", "2")],
+      project: PROJECT,
+    });
     corruptStoredWebhook("unreadable@e2e.test");
 
-    expect((await client.settings()).webhook).toMatchObject({ unreadable: true, url: null, headers: [secret("X-Api-Version", "")] });
+    expect((await client.settings()).webhook).toMatchObject({
+      unreadable: true,
+      url: null,
+      headers: [secret("X-Api-Version", "")],
+    });
 
     const blank = await client.saveWebhook({ url: "", token: "", project: PROJECT });
-    expect(pageData(await blank.text())).toMatchObject({ errors: { url: expect.stringContaining("no longer be read") } });
+    expect(pageData(await blank.text())).toMatchObject({
+      errors: { url: expect.stringContaining("no longer be read") },
+    });
 
     await client.saveWebhook({ url: hook("mine"), token: "", project: PROJECT });
     expect((await client.settings()).webhook).toMatchObject({ unreadable: false, hasToken: false });
@@ -303,7 +387,9 @@ describe("saving webhook settings", () => {
     const stranger = new Session();
 
     expect((await stranger.request("/settings", { page: true })).status).toBe(401);
-    expect((await stranger.saveWebhook({ url: hook("mine"), token: "", project: PROJECT })).status).toBe(401);
+    expect(
+      (await stranger.saveWebhook({ url: hook("mine"), token: "", project: PROJECT })).status,
+    ).toBe(401);
     expect((await stranger.removeWebhook()).status).toBe(401);
   });
 
@@ -324,23 +410,45 @@ describe("saving webhook settings", () => {
 
 describe("a webhook's custom headers", () => {
   it("sends them with the todos, so a server that wants X-Api-Key or X-Api-Version can be reached without changing the app", async () => {
-    const client = await memberWithWebhook(hook("mine"), "", [secret("X-Api-Key", "e2e-header-value"), plain("X-Api-Version", "2")]);
+    const client = await memberWithWebhook(hook("mine"), "", [
+      secret("X-Api-Key", "e2e-header-value"),
+      plain("X-Api-Version", "2"),
+    ]);
     await addUnderProject(client, "read the Workers changelog");
 
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
 
     const [call] = await received();
-    expect(call).toMatchObject({ path: "/hook/mine", apiKey: "e2e-header-value", version: "2", contentType: "application/json" });
+    expect(call).toMatchObject({
+      path: "/hook/mine",
+      apiKey: "e2e-header-value",
+      version: "2",
+      contentType: "application/json",
+    });
     expect(call.authorization).toBeUndefined();
   });
 
   it("asks for a secret value again when the URL changes, so one service's key never reaches another", async () => {
-    const client = await memberWithWebhook(hook("first"), "", [secret("X-Api-Key", "e2e-header-value")]);
+    const client = await memberWithWebhook(hook("first"), "", [
+      secret("X-Api-Key", "e2e-header-value"),
+    ]);
 
-    const res = await client.saveWebhook({ url: hook("second"), token: "", headers: [secret("X-Api-Key", "")], project: PROJECT });
-    expect(pageData(await res.text())).toMatchObject({ errors: { headers: expect.stringContaining("new URL") } });
+    const res = await client.saveWebhook({
+      url: hook("second"),
+      token: "",
+      headers: [secret("X-Api-Key", "")],
+      project: PROJECT,
+    });
+    expect(pageData(await res.text())).toMatchObject({
+      errors: { headers: expect.stringContaining("new URL") },
+    });
 
-    await client.saveWebhook({ url: hook("second"), token: "", headers: [plain("X-Api-Version", "2")], project: PROJECT });
+    await client.saveWebhook({
+      url: hook("second"),
+      token: "",
+      headers: [plain("X-Api-Version", "2")],
+      project: PROJECT,
+    });
     await addUnderProject(client, "read the Workers changelog");
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
 
@@ -350,19 +458,36 @@ describe("a webhook's custom headers", () => {
   });
 
   it("keeps a secret value left blank, so renaming the project does not mean entering every key again", async () => {
-    const client = await memberWithWebhook(hook("mine"), "", [secret("X-Api-Key", "e2e-header-value")]);
-    await client.saveWebhook({ url: "", token: "", headers: [secret("X-Api-Key", "")], project: "Work" });
+    const client = await memberWithWebhook(hook("mine"), "", [
+      secret("X-Api-Key", "e2e-header-value"),
+    ]);
+    await client.saveWebhook({
+      url: "",
+      token: "",
+      headers: [secret("X-Api-Key", "")],
+      project: "Work",
+    });
     const root = await client.createTodo("Work");
     await client.createTodo("prepare the review", { parentId: root.id });
 
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
 
-    expect(await received()).toMatchObject([{ apiKey: "e2e-header-value", body: { project: "Work" } }]);
+    expect(await received()).toMatchObject([
+      { apiKey: "e2e-header-value", body: { project: "Work" } },
+    ]);
   });
 
   it("stops sending a header left out of the list, so a removed header does not keep reaching the server", async () => {
-    const client = await memberWithWebhook(hook("mine"), "", [secret("X-Api-Key", "e2e-header-value"), plain("X-Api-Version", "2")]);
-    await client.saveWebhook({ url: "", token: "", headers: [secret("X-Api-Key", "e2e-new-value")], project: PROJECT });
+    const client = await memberWithWebhook(hook("mine"), "", [
+      secret("X-Api-Key", "e2e-header-value"),
+      plain("X-Api-Version", "2"),
+    ]);
+    await client.saveWebhook({
+      url: "",
+      token: "",
+      headers: [secret("X-Api-Key", "e2e-new-value")],
+      project: PROJECT,
+    });
     await addUnderProject(client, "read the Workers changelog");
 
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
@@ -374,20 +499,35 @@ describe("a webhook's custom headers", () => {
 
   it("shows only values not marked secret, and stores them all encrypted, since a header can hold a secret", async () => {
     const client = await signedInUser("headers@e2e.test");
-    await client.saveWebhook({ url: hook("mine"), token: "", headers: [secret("X-Api-Key", "e2e-header-value"), plain("X-Visible", "e2e-visible-value")], project: PROJECT });
+    await client.saveWebhook({
+      url: hook("mine"),
+      token: "",
+      headers: [secret("X-Api-Key", "e2e-header-value"), plain("X-Visible", "e2e-visible-value")],
+      project: PROJECT,
+    });
 
     const page = await (await client.request("/settings", { page: true })).text();
 
-    expect((await client.settings()).webhook?.headers).toEqual([secret("X-Api-Key", ""), plain("X-Visible", "e2e-visible-value")]);
+    expect((await client.settings()).webhook?.headers).toEqual([
+      secret("X-Api-Key", ""),
+      plain("X-Visible", "e2e-visible-value"),
+    ]);
     expect(page).not.toContain("e2e-header-value");
     expect(storedWebhook("headers@e2e.test")).not.toContain("e2e-header-value");
     expect(storedWebhook("headers@e2e.test")).not.toContain("e2e-visible-value");
   });
 
   it("does not reveal a secret value when Secret is turned off without typing it, so a borrowed session cannot read a saved key", async () => {
-    const client = await memberWithWebhook(hook("mine"), "", [secret("X-Api-Key", "e2e-header-value")]);
+    const client = await memberWithWebhook(hook("mine"), "", [
+      secret("X-Api-Key", "e2e-header-value"),
+    ]);
 
-    const res = await client.saveWebhook({ url: "", token: "", headers: [plain("X-Api-Key", "")], project: PROJECT });
+    const res = await client.saveWebhook({
+      url: "",
+      token: "",
+      headers: [plain("X-Api-Key", "")],
+      project: PROJECT,
+    });
     const body = await res.text();
 
     expect(pageData(body)).toMatchObject({ errors: { headers: expect.stringContaining("again") } });
@@ -398,16 +538,28 @@ describe("a webhook's custom headers", () => {
   it("refuses a header that changes how the request is delivered, so a setting cannot break or redirect the send", async () => {
     const client = await signedInUser();
 
-    const res = await client.saveWebhook({ url: hook("mine"), token: "", headers: [secret("Host", "evil.example")], project: PROJECT });
+    const res = await client.saveWebhook({
+      url: hook("mine"),
+      token: "",
+      headers: [secret("Host", "evil.example")],
+      project: PROJECT,
+    });
 
-    expect(pageData(await res.text())).toMatchObject({ errors: { headers: expect.stringContaining("Host") } });
+    expect(pageData(await res.text())).toMatchObject({
+      errors: { headers: expect.stringContaining("Host") },
+    });
     expect((await client.settings()).webhook).toBeNull();
   });
 
   it("does not repeat a refused value in the error, since it may be a secret pasted by mistake", async () => {
     const client = await signedInUser();
 
-    const res = await client.saveWebhook({ url: hook("mine"), token: "", headers: [secret("", "e2e-pasted-secret-without-a-name")], project: PROJECT });
+    const res = await client.saveWebhook({
+      url: hook("mine"),
+      token: "",
+      headers: [secret("", "e2e-pasted-secret-without-a-name")],
+      project: PROJECT,
+    });
     const body = await res.text();
 
     expect(pageData(body)).toMatchObject({ errors: { headers: expect.any(String) } });
@@ -417,22 +569,40 @@ describe("a webhook's custom headers", () => {
   it("refuses a token together with an Authorization header, since the receiver could only be sent one of them", async () => {
     const client = await signedInUser();
 
-    const res = await client.saveWebhook({ url: hook("mine"), token: "e2e-token", headers: [secret("Authorization", "Basic e2e")], project: PROJECT });
+    const res = await client.saveWebhook({
+      url: hook("mine"),
+      token: "e2e-token",
+      headers: [secret("Authorization", "Basic e2e")],
+      project: PROJECT,
+    });
 
-    expect(pageData(await res.text())).toMatchObject({ errors: { headers: expect.stringContaining("Authorization") } });
+    expect(pageData(await res.text())).toMatchObject({
+      errors: { headers: expect.stringContaining("Authorization") },
+    });
     expect((await client.settings()).webhook).toBeNull();
   });
 
   it("refuses a new token when an Authorization header is already saved, so the saved scheme is not silently overwritten", async () => {
-    const client = await memberWithWebhook(hook("mine"), "", [secret("Authorization", "Basic e2e")]);
+    const client = await memberWithWebhook(hook("mine"), "", [
+      secret("Authorization", "Basic e2e"),
+    ]);
 
-    const res = await client.saveWebhook({ url: "", token: "e2e-token", headers: [secret("Authorization", "")], project: PROJECT });
+    const res = await client.saveWebhook({
+      url: "",
+      token: "e2e-token",
+      headers: [secret("Authorization", "")],
+      project: PROJECT,
+    });
 
-    expect(pageData(await res.text())).toMatchObject({ errors: { headers: expect.stringContaining("Authorization") } });
+    expect(pageData(await res.text())).toMatchObject({
+      errors: { headers: expect.stringContaining("Authorization") },
+    });
   });
 
   it("sends an Authorization header when there is no token, so servers using a scheme other than Bearer can be reached", async () => {
-    const client = await memberWithWebhook(hook("mine"), "", [secret("Authorization", "Basic e2e")]);
+    const client = await memberWithWebhook(hook("mine"), "", [
+      secret("Authorization", "Basic e2e"),
+    ]);
     await addUnderProject(client, "read the Workers changelog");
 
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
@@ -450,22 +620,33 @@ describe("the webhook through the API", () => {
     return { available, webhook };
   };
 
-  const refusedFields = async (res: Response) => (await json<Refusal>(res)).issues.flatMap((slot) => slot.issues.map((issue) => issue.path));
+  const refusedFields = async (res: Response) =>
+    (await json<Refusal>(res)).issues.flatMap((slot) => slot.issues.map((issue) => issue.path));
 
   it("sets up a webhook from an app, so the Android and desktop apps do not need the browser for it", async () => {
     const client = await signedInUser();
 
-    const res = await client.apiSaveWebhook({ url: hook("mine"), urlSecret: false, token: "e2e-token", headers: [plain("X-Api-Version", "2")], project: PROJECT });
+    const res = await client.apiSaveWebhook({
+      url: hook("mine"),
+      urlSecret: false,
+      token: "e2e-token",
+      headers: [plain("X-Api-Version", "2")],
+      project: PROJECT,
+    });
 
     expect(res.status).toBe(200);
     expect(await json<Settings>(res)).toEqual(await pageSettings(client));
     await addUnderProject(client, "read the Workers changelog");
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
-    expect(await received()).toMatchObject([{ path: "/hook/mine", authorization: "Bearer e2e-token", version: "2" }]);
+    expect(await received()).toMatchObject([
+      { path: "/hook/mine", authorization: "Bearer e2e-token", version: "2" },
+    ]);
   });
 
   it("shows an app what the Settings page shows and no more, so the API is no way around a hidden secret", async () => {
-    const client = await memberWithWebhook(hook("secret-path"), "e2e-secret-token", [secret("X-Api-Key", "e2e-secret-key")]);
+    const client = await memberWithWebhook(hook("secret-path"), "e2e-secret-token", [
+      secret("X-Api-Key", "e2e-secret-key"),
+    ]);
 
     const res = await client.apiWebhook();
     const body = await res.text();
@@ -485,15 +666,30 @@ describe("the webhook through the API", () => {
     await client.createTodo("prepare the review", { parentId: root.id });
     await runCron(EVERY_TEN_MINUTES, later(5 * MINUTE));
 
-    expect(await received()).toMatchObject([{ path: "/hook/mine", authorization: "Bearer e2e-token", body: { project: "Work" } }]);
+    expect(await received()).toMatchObject([
+      { path: "/hook/mine", authorization: "Bearer e2e-token", body: { project: "Work" } },
+    ]);
   });
 
   it("names the field of every refused value, so an app can show the message next to it", async () => {
     const client = await signedInUser();
 
-    const badUrl = await client.apiSaveWebhook({ url: "ftp://example.com/hook", token: "", project: PROJECT });
-    const badToken = await client.apiSaveWebhook({ url: hook("mine"), token: "a\nb", project: PROJECT });
-    const twoSchemes = await client.apiSaveWebhook({ url: hook("mine"), token: "e2e-token", headers: [secret("Authorization", "Basic e2e")], project: PROJECT });
+    const badUrl = await client.apiSaveWebhook({
+      url: "ftp://example.com/hook",
+      token: "",
+      project: PROJECT,
+    });
+    const badToken = await client.apiSaveWebhook({
+      url: hook("mine"),
+      token: "a\nb",
+      project: PROJECT,
+    });
+    const twoSchemes = await client.apiSaveWebhook({
+      url: hook("mine"),
+      token: "e2e-token",
+      headers: [secret("Authorization", "Basic e2e")],
+      project: PROJECT,
+    });
 
     expect([badUrl.status, badToken.status, twoSchemes.status]).toEqual([400, 400, 400]);
     expect(await refusedFields(badUrl)).toEqual(["url"]);
@@ -518,7 +714,9 @@ describe("the webhook through the API", () => {
     const stranger = new Session();
 
     expect((await stranger.apiWebhook()).status).toBe(401);
-    expect((await stranger.apiSaveWebhook({ url: hook("mine"), token: "", project: PROJECT })).status).toBe(401);
+    expect(
+      (await stranger.apiSaveWebhook({ url: hook("mine"), token: "", project: PROJECT })).status,
+    ).toBe(401);
     expect((await stranger.apiRemoveWebhook()).status).toBe(401);
   });
 

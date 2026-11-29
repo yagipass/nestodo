@@ -20,10 +20,23 @@ function Hidden() {
   );
 }
 
-function SecretToggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+function SecretToggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
   return (
     <label className="secret-toggle">
-      <input type="checkbox" aria-label={label} checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
       Secret
     </label>
   );
@@ -54,10 +67,15 @@ function WebhookForm({ webhook, onDone }: { webhook: Webhook | null; onDone: () 
   };
 
   const valueKept = ({ name, secret }: Webhook["headers"][number]) =>
-    secret && sameUrl && saved?.headers.some((header) => header.secret && header.name.toLowerCase() === name.trim().toLowerCase());
+    secret &&
+    sameUrl &&
+    saved?.headers.some(
+      (header) => header.secret && header.name.toLowerCase() === name.trim().toLowerCase(),
+    );
 
   const remove = async () => {
-    if (!window.confirm("Remove this webhook? Its URL, token and headers cannot be shown again.")) return;
+    if (!window.confirm("Remove this webhook? Its URL, token and headers cannot be shown again."))
+      return;
     const result = await action("/settings?remove", { method: "DELETE" });
     if (result.ok) onDone();
   };
@@ -72,14 +90,27 @@ function WebhookForm({ webhook, onDone }: { webhook: Webhook | null; onDone: () 
             name="url"
             type={data.urlSecret ? "password" : "url"}
             autoComplete={data.urlSecret ? "new-password" : "off"}
-            placeholder={saved?.url === null && data.urlSecret ? "Leave blank to keep the saved URL" : "https://example.com/hook"}
+            placeholder={
+              saved?.url === null && data.urlSecret
+                ? "Leave blank to keep the saved URL"
+                : "https://example.com/hook"
+            }
             aria-invalid={form.errors.url ? true : undefined}
             value={data.url}
             onChange={(event) => setData("url", event.target.value)}
           />
-          <SecretToggle label="Keep the URL secret" checked={data.urlSecret} onChange={(checked) => setData("urlSecret", checked)} />
+          <SecretToggle
+            label="Keep the URL secret"
+            checked={data.urlSecret}
+            onChange={(checked) => setData("urlSecret", checked)}
+          />
         </div>
-        {saved && <span className="field-hint">A new URL drops the saved token and asks for secret header values again, so they never reach another server.</span>}
+        {saved && (
+          <span className="field-hint">
+            A new URL drops the saved token and asks for secret header values again, so they never
+            reach another server.
+          </span>
+        )}
       </div>
       <div className="field">
         <label htmlFor="webhook-token">Token</label>
@@ -95,7 +126,12 @@ function WebhookForm({ webhook, onDone }: { webhook: Webhook | null; onDone: () 
             onChange={(event) => setData("token", event.target.value)}
           />
           {tokenKept && (
-            <button type="button" className="icon-button" aria-label="Remove the token" onClick={() => setData("token", null)}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Remove the token"
+              onClick={() => setData("token", null)}
+            >
               <Icon name="close" size={18} />
             </button>
           )}
@@ -125,7 +161,11 @@ function WebhookForm({ webhook, onDone }: { webhook: Webhook | null; onDone: () 
               value={header.value}
               onChange={(event) => setHeader(index, { value: event.target.value })}
             />
-            <SecretToggle label={`Keep header ${index + 1} secret`} checked={header.secret} onChange={(secret) => setHeader(index, { secret })} />
+            <SecretToggle
+              label={`Keep header ${index + 1} secret`}
+              checked={header.secret}
+              onChange={(secret) => setHeader(index, { secret })}
+            />
             <button
               type="button"
               className="icon-button"
@@ -141,10 +181,18 @@ function WebhookForm({ webhook, onDone }: { webhook: Webhook | null; onDone: () 
             </button>
           </div>
         ))}
-        <button type="button" className="text-button" onClick={() => setData("headers", [...data.headers, { name: "", value: "", secret: true }])}>
+        <button
+          type="button"
+          className="text-button"
+          onClick={() =>
+            setData("headers", [...data.headers, { name: "", value: "", secret: true }])
+          }
+        >
           Add header
         </button>
-        <span className="field-hint">A secret value is never shown again.{saved && " Leave it blank to keep it."}</span>
+        <span className="field-hint">
+          A secret value is never shown again.{saved && " Leave it blank to keep it."}
+        </span>
       </div>
       <label className="field">
         Project
@@ -156,7 +204,9 @@ function WebhookForm({ webhook, onDone }: { webhook: Webhook | null; onDone: () 
           value={data.project}
           onChange={(event) => setData("project", event.target.value)}
         />
-        <span className="field-hint">The title of a top-level todo. Only todos under it are sent.</span>
+        <span className="field-hint">
+          The title of a top-level todo. Only todos under it are sent.
+        </span>
       </label>
       <div className="settings-actions">
         <button type="submit" className="pill" disabled={form.pending}>
@@ -181,9 +231,7 @@ function WebhookView({ webhook }: { webhook: Webhook }) {
   return (
     <dl className="webhook-view">
       <dt>URL</dt>
-      <dd>
-        {webhook.url ?? <Hidden />}
-      </dd>
+      <dd>{webhook.url ?? <Hidden />}</dd>
       <dt>Token</dt>
       <dd>{webhook.hasToken ? <Hidden /> : "None"}</dd>
       <dt>Headers</dt>
@@ -217,7 +265,8 @@ function WebhookStatus({ webhook }: { webhook: Webhook }) {
       )}
       {webhook.unreadable && (
         <p className="webhook-error" role="alert">
-          The saved URL, token and headers can no longer be read. Edit this webhook to enter them again.
+          The saved URL, token and headers can no longer be read. Edit this webhook to enter them
+          again.
         </p>
       )}
     </>
@@ -230,9 +279,16 @@ const JSON_HEADERS = { Accept: "application/json", "Content-Type": "application/
 
 async function profileErrorsOf(res: Response | null): Promise<ProfileErrors> {
   if (res?.status !== 400) return { form: "The profile could not be saved. Try again." };
-  const body = (await res.json().catch(() => null)) as { issues?: { issues: { path: string; message: string }[] }[] } | null;
+  const body = (await res.json().catch(() => null)) as {
+    issues?: { issues: { path: string; message: string }[] }[];
+  } | null;
   const issues = body?.issues?.flatMap(({ issues }) => issues) ?? [];
-  return Object.fromEntries(issues.map(({ path, message }) => [path === "name" || path === "image" ? path : "form", message]));
+  return Object.fromEntries(
+    issues.map(({ path, message }) => [
+      path === "name" || path === "image" ? path : "form",
+      message,
+    ]),
+  );
 }
 
 function ProfileCard({ profile }: { profile: Profile }) {
@@ -245,7 +301,11 @@ function ProfileCard({ profile }: { profile: Profile }) {
   const send = async (path: string, method: string, body?: unknown) => {
     setBusy(true);
     setErrors({});
-    const res = await fetch(path, { method, headers: JSON_HEADERS, body: body === undefined ? undefined : JSON.stringify(body) }).catch(() => null);
+    const res = await fetch(path, {
+      method,
+      headers: JSON_HEADERS,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).catch(() => null);
     setBusy(false);
     if (!res?.ok) {
       setErrors(await profileErrorsOf(res));
@@ -289,7 +349,12 @@ function ProfileCard({ profile }: { profile: Profile }) {
       <div className="profile-picture">
         <Avatar url={profile.avatarUrl} size={64} />
         <div className="profile-picture-actions">
-          <button type="button" className="pill" disabled={busy} onClick={() => picker.current?.click()}>
+          <button
+            type="button"
+            className="pill"
+            disabled={busy}
+            onClick={() => picker.current?.click()}
+          >
             Choose image
           </button>
           {profile.avatarUrl && (
@@ -304,7 +369,14 @@ function ProfileCard({ profile }: { profile: Profile }) {
             </button>
           )}
         </div>
-        <input ref={picker} type="file" accept="image/*" hidden aria-label="Image" onChange={(event) => chooseImage(event.target.files?.[0])} />
+        <input
+          ref={picker}
+          type="file"
+          accept="image/*"
+          hidden
+          aria-label="Image"
+          onChange={(event) => chooseImage(event.target.files?.[0])}
+        />
       </div>
       {errors.image && (
         <p className="webhook-error" role="alert">
@@ -368,8 +440,9 @@ function AnalyticsCard({ consented }: { consented: boolean }) {
     <section className="card" aria-labelledby="analytics-title">
       <h2 id="analytics-title">Usage analytics</h2>
       <p className="card-note">
-        When on, the pages and screens you open in the web, desktop and Android apps, your browser or device, and your approximate location from your IP address are sent
-        to PostHog. Your todos and email address are never sent. This applies to your account on every device.
+        When on, the pages and screens you open in the web, desktop and Android apps, your browser
+        or device, and your approximate location from your IP address are sent to PostHog. Your
+        todos and email address are never sent. This applies to your account on every device.
       </p>
       {failed && (
         <p className="webhook-error" role="alert">
@@ -377,14 +450,23 @@ function AnalyticsCard({ consented }: { consented: boolean }) {
         </p>
       )}
       <label className="analytics-toggle">
-        <input type="checkbox" checked={enabled} disabled={saving} onChange={(event) => change(event.target.checked)} />
+        <input
+          type="checkbox"
+          checked={enabled}
+          disabled={saving}
+          onChange={(event) => change(event.target.checked)}
+        />
         Send usage data
       </label>
     </section>
   );
 }
 
-const APPEARANCE_LABELS: Record<Appearance, string> = { system: "System", light: "Light", dark: "Dark" };
+const APPEARANCE_LABELS: Record<Appearance, string> = {
+  system: "System",
+  light: "Light",
+  dark: "Dark",
+};
 
 function applyAppearance(appearance: Appearance) {
   const maxAge = appearance === "system" ? 0 : 400 * 24 * 60 * 60;
@@ -407,7 +489,13 @@ function AppearanceCard({ saved }: { saved: Appearance }) {
       <p className="card-note">This applies to this browser only.</p>
       <div className="choices" role="group" aria-labelledby="appearance-title">
         {APPEARANCES.map((value) => (
-          <button key={value} type="button" className="pill" aria-pressed={value === appearance} onClick={() => choose(value)}>
+          <button
+            key={value}
+            type="button"
+            className="pill"
+            aria-pressed={value === appearance}
+            onClick={() => choose(value)}
+          >
             {APPEARANCE_LABELS[value]}
           </button>
         ))}
@@ -438,15 +526,26 @@ export default function SettingsPage({ available, webhook, analytics, appearance
             )}
           </div>
           <p className="card-note">
-            Within 13 minutes of adding a todo with no comments or only a link, its id, title and comments are sent to this URL.
+            Within 13 minutes of adding a todo with no comments or only a link, its id, title and
+            comments are sent to this URL.
           </p>
           {available ? (
             <>
               {webhook && <WebhookStatus webhook={webhook} />}
-              {viewing ? <WebhookView webhook={webhook} /> : <WebhookForm key={webhook ? "edit" : "new"} webhook={webhook} onDone={stopEditing} />}
+              {viewing ? (
+                <WebhookView webhook={webhook} />
+              ) : (
+                <WebhookForm
+                  key={webhook ? "edit" : "new"}
+                  webhook={webhook}
+                  onDone={stopEditing}
+                />
+              )}
             </>
           ) : (
-            <p className="webhook-error">Webhooks are not available because WEBHOOK_SECRET_KEY is not set on this server.</p>
+            <p className="webhook-error">
+              Webhooks are not available because WEBHOOK_SECRET_KEY is not set on this server.
+            </p>
           )}
         </section>
         {analyticsAvailable() && <AnalyticsCard consented={analytics} />}

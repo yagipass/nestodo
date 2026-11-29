@@ -20,7 +20,9 @@ const posthog = vi.hoisted(() => {
     init(_token: string, config: Config) {
       this.__loaded = true;
       this.config = config;
-      this.capturing = browser.consent === "granted" || (browser.consent === undefined && !config.opt_out_capturing_by_default);
+      this.capturing =
+        browser.consent === "granted" ||
+        (browser.consent === undefined && !config.opt_out_capturing_by_default);
       this.keepsId = this.capturing || !config.opt_out_persistence_by_default;
     },
     opt_in_capturing() {
@@ -49,7 +51,9 @@ const posthog = vi.hoisted(() => {
 vi.mock("posthog-js", () => ({ default: posthog }));
 
 function accountConsent(enabled: boolean | null) {
-  const fetch = vi.fn(async () => (enabled === null ? new Response(null, { status: 500 }) : Response.json({ enabled })));
+  const fetch = vi.fn(async () =>
+    enabled === null ? new Response(null, { status: 500 }) : Response.json({ enabled }),
+  );
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
@@ -118,7 +122,10 @@ describe("usage analytics", () => {
         $referrer: "https://mail.example/inbox?id=1",
         $referring_domain: "mail.example",
       },
-      $set_once: { $initial_current_url: "https://nestodo.example/?token=secret", $initial_referrer: "https://mail.example/" },
+      $set_once: {
+        $initial_current_url: "https://nestodo.example/?token=secret",
+        $initial_referrer: "https://mail.example/",
+      },
     };
 
     expect(posthog.config.before_send!(pageview)).toEqual({

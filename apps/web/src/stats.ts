@@ -5,7 +5,13 @@ export const RANGES = [7, 30, 90] as const;
 
 export type Range = (typeof RANGES)[number];
 
-export type DayCounts = { date: string; created: number; completed: number; reopened: number; deleted: number };
+export type DayCounts = {
+  date: string;
+  created: number;
+  completed: number;
+  reopened: number;
+  deleted: number;
+};
 
 export type Day = { date: string; added: number; completed: number; open: number };
 
@@ -37,8 +43,15 @@ export function utcOffsetMinutes(timeZone: string, at: Date) {
     hour: "numeric",
     minute: "numeric",
   }).formatToParts(at);
-  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
-  const wallClock = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)?.value);
+  const wallClock = Date.UTC(
+    part("year"),
+    part("month") - 1,
+    part("day"),
+    part("hour"),
+    part("minute"),
+  );
   return Math.round((wallClock - Math.floor(at.getTime() / MINUTE) * MINUTE) / MINUTE);
 }
 
@@ -56,7 +69,12 @@ export function dailyActivity(counts: readonly DayCounts[], today: string, openN
   for (let back = 0; back < DAYS; back++) {
     const date = addDays(today, -back);
     const { created = 0, completed = 0, reopened = 0, deleted = 0 } = byDate.get(date) ?? {};
-    days.push({ date, added: created, completed: Math.max(0, completed - reopened), open: Math.max(0, open) });
+    days.push({
+      date,
+      added: created,
+      completed: Math.max(0, completed - reopened),
+      open: Math.max(0, open),
+    });
     open -= created - completed + reopened - deleted;
   }
   return days.reverse();
@@ -83,7 +101,10 @@ export function summarize(days: readonly Day[], range: Range) {
 export function ticks(max: number, count = 4) {
   const rough = Math.max(1, max) / count;
   const magnitude = 10 ** Math.floor(Math.log10(rough));
-  const step = Math.max(1, [1, 2, 5, 10].map((m) => m * magnitude).find((s) => s >= rough) ?? 10 * magnitude);
+  const step = Math.max(
+    1,
+    [1, 2, 5, 10].map((m) => m * magnitude).find((s) => s >= rough) ?? 10 * magnitude,
+  );
   const top = Math.max(step, Math.ceil(max / step) * step);
   return Array.from({ length: top / step + 1 }, (_, index) => index * step);
 }

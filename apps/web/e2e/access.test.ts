@@ -12,9 +12,18 @@ async function forgedSigningKey() {
 
 describe("only identities that Cloudflare Access vouched for reach a user's todos", () => {
   it.each([
-    { name: "signed by someone other than Access", options: async () => ({ signingKey: await forgedSigningKey() }) },
-    { name: "issued for another Access application", options: async () => ({ audience: "another-access-app" }) },
-    { name: "issued by another Access team", options: async () => ({ issuer: "https://other-team.cloudflareaccess.com" }) },
+    {
+      name: "signed by someone other than Access",
+      options: async () => ({ signingKey: await forgedSigningKey() }),
+    },
+    {
+      name: "issued for another Access application",
+      options: async () => ({ audience: "another-access-app" }),
+    },
+    {
+      name: "issued by another Access team",
+      options: async () => ({ issuer: "https://other-team.cloudflareaccess.com" }),
+    },
     { name: "expired", options: async () => ({ expiresAt: Math.floor(Date.now() / 1000) - 60 }) },
   ])("refuses an assertion $name even when it names the victim's email", async ({ options }) => {
     const email = `${randomUUID()}@e2e.test`;
@@ -40,8 +49,19 @@ describe("only identities that Cloudflare Access vouched for reach a user's todo
 
     const connector = new Session(await accessAssertion({ email, audience: access.mcpAudience }));
 
-    expect((await connector.request(`/api/v1/todos/${list.id}?recursive=true`, { method: "DELETE" })).status).toBe(401);
-    expect((await connector.saveWebhook({ url: "https://hooks.example/elsewhere", token: null, project: "Reading list" })).status).toBe(401);
+    expect(
+      (await connector.request(`/api/v1/todos/${list.id}?recursive=true`, { method: "DELETE" }))
+        .status,
+    ).toBe(401);
+    expect(
+      (
+        await connector.saveWebhook({
+          url: "https://hooks.example/elsewhere",
+          token: null,
+          project: "Reading list",
+        })
+      ).status,
+    ).toBe(401);
     expect((await connector.setAnalytics(true)).status).toBe(401);
     expect((await connector.request("/settings", { page: true })).status).toBe(401);
 
@@ -70,7 +90,10 @@ describe("only identities that Cloudflare Access vouched for reach a user's todo
     expect(crossSite.status).toBe(403);
     expect(await user.todos()).toEqual([]);
 
-    const sameSite = await user.request("/api/v1/todos", { method: "POST", body: { title: "from the app" } });
+    const sameSite = await user.request("/api/v1/todos", {
+      method: "POST",
+      body: { title: "from the app" },
+    });
     expect(sameSite.status).toBe(201);
   });
 
@@ -86,15 +109,28 @@ describe("only identities that Cloudflare Access vouched for reach a user's todo
     expect(crossSite.status).toBe(403);
     expect(await user.todos()).toEqual([]);
 
-    const nativeClient = await user.request("/api/v1/todos", { method: "POST", body: { title: "from the CLI" }, origin: null });
+    const nativeClient = await user.request("/api/v1/todos", {
+      method: "POST",
+      body: { title: "from the CLI" },
+      origin: null,
+    });
     expect(nativeClient.status).toBe(201);
   });
 
   it("accepts changes only as JSON, which a page on another site cannot send without the browser asking first, so even an old browser that sends neither Origin nor Sec-Fetch-Site cannot be used to add todos", async () => {
     const user = await signedInUser();
 
-    for (const contentType of ["text/plain;charset=UTF-8", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"]) {
-      const res = await user.request("/api/v1/todos", { method: "POST", body: { title: "from another site" }, contentType, origin: null });
+    for (const contentType of [
+      "text/plain;charset=UTF-8",
+      "application/x-www-form-urlencoded",
+      "multipart/form-data; boundary=x",
+    ]) {
+      const res = await user.request("/api/v1/todos", {
+        method: "POST",
+        body: { title: "from another site" },
+        contentType,
+        origin: null,
+      });
       expect(res.status).toBe(415);
     }
     expect(await user.todos()).toEqual([]);

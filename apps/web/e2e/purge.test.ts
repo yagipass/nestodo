@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
-import { archiveDirectly, archivedTodos, reopenDirectly, runCron, Session, setParentDirectly, signedInUser, storedComments, triggerCron } from "./helpers";
+import {
+  archiveDirectly,
+  archivedTodos,
+  reopenDirectly,
+  runCron,
+  Session,
+  setParentDirectly,
+  signedInUser,
+  storedComments,
+  triggerCron,
+} from "./helpers";
 
 const DAILY = "0 18 * * *";
 const HOUR = 3_600_000;
@@ -11,7 +21,11 @@ function later(ms: number) {
 }
 
 async function shape(client: Session) {
-  return (await client.todos()).map(({ title, parentId, position }) => ({ title, parentId, position }));
+  return (await client.todos()).map(({ title, parentId, position }) => ({
+    title,
+    parentId,
+    position,
+  }));
 }
 
 async function titles(client: Session) {
@@ -119,7 +133,12 @@ describe("the daily cleanup of completed todos", () => {
 
     expect(await client.todos()).toEqual([]);
     expect(archivedTodos(email)).toEqual([
-      { path: [], title: "renew passport", createdAt: completed.createdAt, completedAt: completed.completedAt },
+      {
+        path: [],
+        title: "renew passport",
+        createdAt: completed.createdAt,
+        completedAt: completed.completedAt,
+      },
     ]);
     expect(storedComments(email)).toEqual([{ todoId: done.id, body: "bring two photos" }]);
   });
@@ -170,7 +189,9 @@ describe("the daily cleanup of completed todos", () => {
     await runCron(DAILY, later(30 * DAY));
 
     expect(await titles(other)).toEqual([]);
-    expect(archivedTodos(email).map(({ path, title }) => ({ path, title }))).toEqual([{ path: ["y", "x"], title: "z" }]);
+    expect(archivedTodos(email).map(({ path, title }) => ({ path, title }))).toEqual([
+      { path: ["y", "x"], title: "z" },
+    ]);
   });
 
   it("keeps cleaning up everyone else's list when one member's cleanup fails, and still reports that failure", async () => {
