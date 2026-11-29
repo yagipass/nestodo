@@ -27,9 +27,12 @@ const ANSWERS: Record<string, { status: number; location?: string }> = {
 
 async function startAccessCerts() {
   const { publicKey, privateKey } = await generateKeyPair("RS256", { extractable: true });
-  const certs = JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid: KEY_ID, alg: "RS256" }] });
+  const certs = JSON.stringify({
+    keys: [{ ...(await exportJWK(publicKey)), kid: KEY_ID, alg: "RS256" }],
+  });
   const server = createServer((req, res) => {
-    if (req.url === "/cdn-cgi/access/certs") res.writeHead(200, { "Content-Type": "application/json" }).end(certs);
+    if (req.url === "/cdn-cgi/access/certs")
+      res.writeHead(200, { "Content-Type": "application/json" }).end(certs);
     else res.writeHead(404).end();
   });
   await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
@@ -42,13 +45,32 @@ async function startAccessCerts() {
 }
 
 async function startWebhookReceiver() {
-  let received: { path: string; authorization?: string; version?: string; apiKey?: string; contentType?: string; body: unknown }[] = [];
+  let received: {
+    path: string;
+    authorization?: string;
+    version?: string;
+    apiKey?: string;
+    contentType?: string;
+    body: unknown;
+  }[] = [];
   const server = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
     if (req.method === "POST" && req.url?.startsWith("/hook/")) {
-      const { authorization, "x-api-version": version, "x-api-key": apiKey, "content-type": contentType } = req.headers as Record<string, string>;
-      received.push({ path: req.url, authorization, version, apiKey, contentType, body: JSON.parse(body) });
+      const {
+        authorization,
+        "x-api-version": version,
+        "x-api-key": apiKey,
+        "content-type": contentType,
+      } = req.headers as Record<string, string>;
+      received.push({
+        path: req.url,
+        authorization,
+        version,
+        apiKey,
+        contentType,
+        body: JSON.parse(body),
+      });
       const { status, location } = ANSWERS[req.url] ?? { status: 200 };
       res.writeHead(status, location ? { Location: location } : {}).end();
     } else if (req.method === "GET" && req.url === "/received") {

@@ -2,7 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 import { json, Session, signedInUser, type Todo } from "./helpers";
 
 async function shape(client: Session) {
-  return (await client.todos()).map(({ title, parentId, position }) => ({ title, parentId, position }));
+  return (await client.todos()).map(({ title, parentId, position }) => ({
+    title,
+    parentId,
+    position,
+  }));
 }
 
 describe("todo API for the web, CLI and Android apps", () => {
@@ -14,17 +18,29 @@ describe("todo API for the web, CLI and Android apps", () => {
   it("lets a signed-in client create, read, update and delete its todos", async () => {
     const client = await signedInUser();
     const created = await client.createTodo("write report");
-    expect(created).toMatchObject({ title: "write report", parentId: null, position: 0, completedAt: null, collapsed: false });
+    expect(created).toMatchObject({
+      title: "write report",
+      parentId: null,
+      position: 0,
+      completedAt: null,
+      collapsed: false,
+    });
 
     expect(await client.todos()).toEqual([created]);
 
-    const patched = await client.patch(created.id, { completed: true, title: "report sent", collapsed: true });
+    const patched = await client.patch(created.id, {
+      completed: true,
+      title: "report sent",
+      collapsed: true,
+    });
     expect(patched.status).toBe(200);
     const { todo } = await json<{ todo: Todo }>(patched);
     expect(todo).toMatchObject({ id: created.id, title: "report sent", collapsed: true });
     expect(todo.completedAt).not.toBeNull();
 
-    expect((await client.request(`/api/v1/todos/${created.id}`, { method: "DELETE" })).status).toBe(204);
+    expect((await client.request(`/api/v1/todos/${created.id}`, { method: "DELETE" })).status).toBe(
+      204,
+    );
     expect((await client.request(`/api/v1/todos/${created.id}`)).status).toBe(404);
   });
 
@@ -49,13 +65,16 @@ describe("todo API for the web, CLI and Android apps", () => {
 
   it("starts a todo's work log with the comment given while adding it, so a link shared from another app arrives in one request", async () => {
     const client = await signedInUser();
-    const created = await client.createTodo("book hotel", { comment: "near the station\nhttps://example.com/hotel/4821" });
+    const created = await client.createTodo("book hotel", {
+      comment: "near the station\nhttps://example.com/hotel/4821",
+    });
 
     expect(created.commentCount).toBe(1);
-    expect((await client.timeline(created.id)).map((item) => (item.type === "comment" ? item.body : item.kind))).toEqual([
-      "created",
-      "near the station\nhttps://example.com/hotel/4821",
-    ]);
+    expect(
+      (await client.timeline(created.id)).map((item) =>
+        item.type === "comment" ? item.body : item.kind,
+      ),
+    ).toEqual(["created", "near the station\nhttps://example.com/hotel/4821"]);
   });
 
   it("counts the comments on each todo in the list, so a row can show the size of its log without loading it", async () => {
@@ -76,7 +95,10 @@ describe("todo API for the web, CLI and Android apps", () => {
 
   it("refuses an empty first comment instead of starting the log with nothing, leaving the outline unchanged", async () => {
     const client = await signedInUser();
-    const res = await client.request("/api/v1/todos", { method: "POST", body: { title: "book hotel", comment: " \n " } });
+    const res = await client.request("/api/v1/todos", {
+      method: "POST",
+      body: { title: "book hotel", comment: " \n " },
+    });
 
     expect(res.status).toBe(400);
     expect(JSON.stringify(await res.json())).toContain("Comment must not be empty");
@@ -85,7 +107,10 @@ describe("todo API for the web, CLI and Android apps", () => {
 
   it("rejects a title over 2000 characters with the validation message", async () => {
     const client = await signedInUser();
-    const res = await client.request("/api/v1/todos", { method: "POST", body: { title: "x".repeat(2001) } });
+    const res = await client.request("/api/v1/todos", {
+      method: "POST",
+      body: { title: "x".repeat(2001) },
+    });
     expect(res.status).toBe(400);
     expect(JSON.stringify(await res.json())).toContain("Title must be 2000 characters or fewer");
     expect(await client.todos()).toEqual([]);
@@ -102,7 +127,10 @@ describe("todo API for the web, CLI and Android apps", () => {
     const longest = "😀".repeat(1000);
     expect((await client.createTodo(longest)).title).toBe(longest);
 
-    const res = await client.request("/api/v1/todos", { method: "POST", body: { title: "😀".repeat(1001) } });
+    const res = await client.request("/api/v1/todos", {
+      method: "POST",
+      body: { title: "😀".repeat(1001) },
+    });
 
     expect(res.status).toBe(400);
     expect(JSON.stringify(await res.json())).toContain("Title must be 2000 characters or fewer");
@@ -130,7 +158,13 @@ describe("todo API for the web, CLI and Android apps", () => {
     await client.createTodo("notes", { parentId: release.id });
     await client.createTodo("expenses", { parentId: work.id });
 
-    expect((await client.todos()).map((t) => t.title)).toEqual(["work", "release", "notes", "expenses", "home"]);
+    expect((await client.todos()).map((t) => t.title)).toEqual([
+      "work",
+      "release",
+      "notes",
+      "expenses",
+      "home",
+    ]);
   });
 
   it("moves a todo under another parent, closing the gap it left and opening one where it lands", async () => {
@@ -149,7 +183,9 @@ describe("todo API for the web, CLI and Android apps", () => {
       { title: "c", parentId: null, position: 1 },
     ]);
 
-    const outdented = await json<{ todo: Todo }>(await client.patch(b1.id, { parentId: null, index: 1 }));
+    const outdented = await json<{ todo: Todo }>(
+      await client.patch(b1.id, { parentId: null, index: 1 }),
+    );
     expect(outdented.todo).toMatchObject({ parentId: null, position: 1 });
     expect((await client.todos()).map((t) => t.title)).toEqual(["b", "a", "b1", "c"]);
   });
@@ -214,7 +250,9 @@ describe("todo API for the web, CLI and Android apps", () => {
     for (const target of [parent.id, child.id]) {
       const res = await client.patch(parent.id, { parentId: target });
       expect(res.status).toBe(400);
-      expect(await json<{ message: string }>(res)).toMatchObject({ message: "A todo cannot be moved under itself" });
+      expect(await json<{ message: string }>(res)).toMatchObject({
+        message: "A todo cannot be moved under itself",
+      });
     }
     expect(await shape(client)).toEqual([
       { title: "parent", parentId: null, position: 0 },
@@ -225,17 +263,25 @@ describe("todo API for the web, CLI and Android apps", () => {
   it("keeps every todo within 64 levels, so a member's outline can always be listed and archived", async () => {
     const client = await signedInUser();
     const levels = [await client.createTodo("level 1")];
-    while (levels.length < 64) levels.push(await client.createTodo(`level ${levels.length + 1}`, { parentId: levels.at(-1)!.id }));
+    while (levels.length < 64)
+      levels.push(
+        await client.createTodo(`level ${levels.length + 1}`, { parentId: levels.at(-1)!.id }),
+      );
     const branch = await client.createTodo("branch");
     await client.createTodo("leaf", { parentId: branch.id });
 
     const tooDeep = [
-      await client.request("/api/v1/todos", { method: "POST", body: { title: "level 65", parentId: levels[63].id } }),
+      await client.request("/api/v1/todos", {
+        method: "POST",
+        body: { title: "level 65", parentId: levels[63].id },
+      }),
       await client.patch(branch.id, { parentId: levels[62].id }),
     ];
     for (const res of tooDeep) {
       expect(res.status).toBe(400);
-      expect(await json<{ message: string }>(res)).toMatchObject({ message: "Todos cannot be nested more than 64 levels deep" });
+      expect(await json<{ message: string }>(res)).toMatchObject({
+        message: "Todos cannot be nested more than 64 levels deep",
+      });
     }
     expect((await client.todos()).find((t) => t.title === "branch")!.parentId).toBeNull();
 
@@ -250,9 +296,14 @@ describe("todo API for the web, CLI and Android apps", () => {
     const other = await signedInUser();
     const secret = await owner.createTodo("secret");
 
-    const res = await other.request("/api/v1/todos", { method: "POST", body: { title: "sneaky", parentId: secret.id } });
+    const res = await other.request("/api/v1/todos", {
+      method: "POST",
+      body: { title: "sneaky", parentId: secret.id },
+    });
     expect(res.status).toBe(400);
-    expect(await json<{ message: string }>(res)).toMatchObject({ message: "Parent todo not found" });
+    expect(await json<{ message: string }>(res)).toMatchObject({
+      message: "Parent todo not found",
+    });
     expect(await owner.todos()).toEqual([secret]);
   });
 
@@ -287,7 +338,10 @@ describe("todo API for the web, CLI and Android apps", () => {
       expect(res.status, icon).toBe(400);
       expect(JSON.stringify(await res.json())).toContain("Icon must be one emoji");
     }
-    const refused = await client.request("/api/v1/todos", { method: "POST", body: { title: "x", icon: "★" } });
+    const refused = await client.request("/api/v1/todos", {
+      method: "POST",
+      body: { title: "x", icon: "★" },
+    });
     expect(refused.status).toBe(400);
 
     expect(await client.todos()).toEqual([created]);
@@ -314,7 +368,10 @@ describe("todo API for the web, CLI and Android apps", () => {
     const child = await client.createTodo("child", { parentId: doomed.id });
     const grandchild = await client.createTodo("grandchild", { parentId: child.id });
 
-    expect((await client.request(`/api/v1/todos/${doomed.id}?recursive=true`, { method: "DELETE" })).status).toBe(204);
+    expect(
+      (await client.request(`/api/v1/todos/${doomed.id}?recursive=true`, { method: "DELETE" }))
+        .status,
+    ).toBe(204);
 
     expect(await shape(client)).toEqual([{ title: "kept", parentId: null, position: 0 }]);
     for (const gone of [child, grandchild]) {
@@ -328,7 +385,9 @@ describe("todo API for the web, CLI and Android apps", () => {
     const tickets = await client.createTodo("tickets", { parentId: trip.id });
     const hotel = await client.createTodo("hotel", { parentId: trip.id });
     await client.createTodo("check in online", { parentId: hotel.id });
-    const { todo: booked } = await json<{ todo: Todo }>(await client.patch(tickets.id, { completed: true }));
+    const { todo: booked } = await json<{ todo: Todo }>(
+      await client.patch(tickets.id, { completed: true }),
+    );
 
     expect((await client.patch(trip.id, { completed: true })).status).toBe(200);
 
@@ -345,7 +404,9 @@ describe("todo API for the web, CLI and Android apps", () => {
 
     await client.patch(trip.id, { completed: false });
 
-    expect((await client.todos()).map(({ title, completedAt }) => [title, completedAt !== null])).toEqual([
+    expect(
+      (await client.todos()).map(({ title, completedAt }) => [title, completedAt !== null]),
+    ).toEqual([
       ["trip", false],
       ["tickets", true],
     ]);
@@ -357,7 +418,8 @@ describe("todo API for the web, CLI and Android apps", () => {
     const hotel = await client.createTodo("hotel", { parentId: trip.id });
     const checkIn = await client.createTodo("check in online", { parentId: hotel.id });
     const unpack = await client.createTodo("unpack");
-    const done = async () => (await client.todos()).filter((todo) => todo.completedAt !== null).map((todo) => todo.title);
+    const done = async () =>
+      (await client.todos()).filter((todo) => todo.completedAt !== null).map((todo) => todo.title);
 
     await client.patch(trip.id, { completed: true });
     await client.patch(checkIn.id, { completed: false });
@@ -383,7 +445,9 @@ describe("todo API for the web, CLI and Android apps", () => {
 
     await client.patch(unpack.id, { parentId: trip.id });
 
-    expect((await client.todos()).map(({ title, completedAt }) => [title, completedAt !== null])).toEqual([
+    expect(
+      (await client.todos()).map(({ title, completedAt }) => [title, completedAt !== null]),
+    ).toEqual([
       ["trip", true],
       ["unpack", true],
     ]);
@@ -408,15 +472,20 @@ describe("todo API for the web, CLI and Android apps", () => {
     { method: "GET", body: undefined },
     { method: "PATCH", body: { title: "hijacked" } },
     { method: "DELETE", body: undefined },
-  ])("answers $method on another user's todo with 404 and leaves it untouched", async ({ method, body }) => {
-    const owner = await signedInUser();
-    const other = await signedInUser();
-    const todo = await owner.createTodo("private");
+  ])(
+    "answers $method on another user's todo with 404 and leaves it untouched",
+    async ({ method, body }) => {
+      const owner = await signedInUser();
+      const other = await signedInUser();
+      const todo = await owner.createTodo("private");
 
-    expect((await other.request(`/api/v1/todos/${todo.id}`, { method, body })).status).toBe(404);
-    const ownerView = await owner.request(`/api/v1/todos/${todo.id}`);
-    expect((await json<{ todo: Todo }>(ownerView)).todo).toEqual(todo);
+      expect((await other.request(`/api/v1/todos/${todo.id}`, { method, body })).status).toBe(404);
+      const ownerView = await owner.request(`/api/v1/todos/${todo.id}`);
+      expect((await json<{ todo: Todo }>(ownerView)).todo).toEqual(todo);
 
-    expect((await owner.request(`/api/v1/todos/${todo.id}`, { method, body })).status).not.toBe(404);
-  });
+      expect((await owner.request(`/api/v1/todos/${todo.id}`, { method, body })).status).not.toBe(
+        404,
+      );
+    },
+  );
 });

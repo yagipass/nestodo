@@ -8,7 +8,10 @@ const MAX_HEADER_NAME_LENGTH = 200;
 const MAX_HEADER_VALUE_LENGTH = 2000;
 
 export const saveWebhookBody = z.object({
-  url: z.string().trim().max(MAX_URL_LENGTH, `The URL must be ${MAX_URL_LENGTH} characters or fewer`),
+  url: z
+    .string()
+    .trim()
+    .max(MAX_URL_LENGTH, `The URL must be ${MAX_URL_LENGTH} characters or fewer`),
   urlSecret: z.boolean(),
   token: z
     .string()
@@ -19,11 +22,25 @@ export const saveWebhookBody = z.object({
   headers: z
     .array(
       z.object({
-        name: z.string().max(MAX_HEADER_NAME_LENGTH, `A header name must be ${MAX_HEADER_NAME_LENGTH} characters or fewer`),
-        value: z.string().max(MAX_HEADER_VALUE_LENGTH, `A header value must be ${MAX_HEADER_VALUE_LENGTH} characters or fewer`),
+        name: z
+          .string()
+          .max(
+            MAX_HEADER_NAME_LENGTH,
+            `A header name must be ${MAX_HEADER_NAME_LENGTH} characters or fewer`,
+          ),
+        value: z
+          .string()
+          .max(
+            MAX_HEADER_VALUE_LENGTH,
+            `A header value must be ${MAX_HEADER_VALUE_LENGTH} characters or fewer`,
+          ),
         secret: z.boolean(),
       }),
     )
     .max(MAX_HEADERS, `List ${MAX_HEADERS} headers or fewer`),
-  project: z.string().trim().min(1, "Enter the title of a top-level todo").max(MAX_TITLE_LENGTH, `The title must be ${MAX_TITLE_LENGTH} characters or fewer`),
+  project: z
+    .string()
+    .trim()
+    .min(1, "Enter the title of a top-level todo")
+    .max(MAX_TITLE_LENGTH, `The title must be ${MAX_TITLE_LENGTH} characters or fewer`),
 });

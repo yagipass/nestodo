@@ -3,7 +3,12 @@ import { RANGES, heatLevel, summarize, ticks, total, type Day, type Range } from
 
 const utc = { timeZone: "UTC" } as const;
 const shortDate = new Intl.DateTimeFormat("en-US", { ...utc, month: "short", day: "numeric" });
-const longDate = new Intl.DateTimeFormat("en-US", { ...utc, weekday: "short", month: "short", day: "numeric" });
+const longDate = new Intl.DateTimeFormat("en-US", {
+  ...utc,
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+});
 const weekday = new Intl.DateTimeFormat("en-US", { ...utc, weekday: "short" });
 const monthName = new Intl.DateTimeFormat("en-US", { ...utc, month: "short" });
 const WEEKDAY_LABELS = ["", "Mon", "", "Wed", "", "Fri", ""];
@@ -56,9 +61,26 @@ function AxisLabels({ days, at }: { days: Day[]; at: (index: number) => number }
   );
 }
 
-function Tip({ left, bottom, value, detail }: { left: number; bottom: number; value: string; detail: string }) {
+function Tip({
+  left,
+  bottom,
+  value,
+  detail,
+}: {
+  left: number;
+  bottom: number;
+  value: string;
+  detail: string;
+}) {
   return (
-    <div className="tip" style={{ left: `${round(left)}%`, bottom: `calc(${round(bottom)}% + 10px)`, transform: edge(left) }}>
+    <div
+      className="tip"
+      style={{
+        left: `${round(left)}%`,
+        bottom: `calc(${round(bottom)}% + 10px)`,
+        transform: edge(left),
+      }}
+    >
       <strong>{value}</strong>
       <span>{detail}</span>
     </div>
@@ -73,8 +95,13 @@ function Calendar({ days }: { days: Day[] }) {
   const busiest = Math.max(...days.map(activity));
   const added = total(days, "added");
   const completed = total(days, "completed");
-  const place = (index: number) => ({ gridColumn: Math.floor((blanks + index) / 7) + 2, gridRow: ((blanks + index) % 7) + 2 });
-  const months = days.flatMap((day, index) => (day.date.endsWith("-01") ? [{ date: day.date, column: place(index).gridColumn }] : []));
+  const place = (index: number) => ({
+    gridColumn: Math.floor((blanks + index) / 7) + 2,
+    gridRow: ((blanks + index) % 7) + 2,
+  });
+  const months = days.flatMap((day, index) =>
+    day.date.endsWith("-01") ? [{ date: day.date, column: place(index).gridColumn }] : [],
+  );
   const hovered = hover === null ? null : days[hover];
 
   return (
@@ -89,7 +116,13 @@ function Calendar({ days }: { days: Day[] }) {
         onPointerLeave={leave}
       >
         {months.map((month) => (
-          <span key={month.date} className="calendar-month" style={{ gridColumn: `${month.column} / span ${Math.min(3, weeks + 2 - month.column)}` }}>
+          <span
+            key={month.date}
+            className="calendar-month"
+            style={{
+              gridColumn: `${month.column} / span ${Math.min(3, weeks + 2 - month.column)}`,
+            }}
+          >
             {format(monthName, month.date)}
           </span>
         ))}
@@ -128,8 +161,18 @@ function Calendar({ days }: { days: Day[] }) {
 
 function MirroredGridlines({ scale }: { scale: number[] }) {
   const top = scale[scale.length - 1];
-  return [...scale.slice(1).reverse().map((value) => -value), ...scale].map((value) => (
-    <span key={value} className={value === 0 ? "gridline baseline" : "gridline"} style={{ bottom: `${round(50 + (value / top) * 50)}%` }}>
+  return [
+    ...scale
+      .slice(1)
+      .reverse()
+      .map((value) => -value),
+    ...scale,
+  ].map((value) => (
+    <span
+      key={value}
+      className={value === 0 ? "gridline baseline" : "gridline"}
+      style={{ bottom: `${round(50 + (value / top) * 50)}%` }}
+    >
       <span className="tick">{Math.abs(value)}</span>
     </span>
   ));
@@ -150,7 +193,8 @@ function AddedCompletedChart({ days }: { days: Day[] }) {
   const hovered = hover === null ? null : days[hover];
   const added = total(days, "added");
   const completed = total(days, "completed");
-  const bar = (kind: "added" | "completed", index: number) => (index === hover ? `bar ${kind} active` : `bar ${kind}`);
+  const bar = (kind: "added" | "completed", index: number) =>
+    index === hover ? `bar ${kind} active` : `bar ${kind}`;
 
   return (
     <section className="card">
@@ -172,16 +216,26 @@ function AddedCompletedChart({ days }: { days: Day[] }) {
           </span>
         </span>
       </div>
-      <div className="plot mirrored" role="img" aria-label="Column chart of todos added per day above the line and completed per day below it">
+      <div
+        className="plot mirrored"
+        role="img"
+        aria-label="Column chart of todos added per day above the line and completed per day below it"
+      >
         <MirroredGridlines scale={scale} />
         <div className={days.length > 30 ? "columns dense" : "columns"} onPointerLeave={leave}>
           {days.map((day, index) => (
             <div key={day.date} className="column pair" onPointerEnter={() => setHover(index)}>
               <span className="half">
-                <span className={bar("added", index)} style={{ height: `${round(height(day.added))}%` }} />
+                <span
+                  className={bar("added", index)}
+                  style={{ height: `${round(height(day.added))}%` }}
+                />
               </span>
               <span className="half">
-                <span className={bar("completed", index)} style={{ height: `${round(height(day.completed))}%` }} />
+                <span
+                  className={bar("completed", index)}
+                  style={{ height: `${round(height(day.completed))}%` }}
+                />
               </span>
             </div>
           ))}
@@ -196,17 +250,28 @@ function AddedCompletedChart({ days }: { days: Day[] }) {
         )}
       </div>
       <p className="plot-label">Open at the end of each day</p>
-      <div className="plot short" role="img" aria-label="Line chart of open todos at the end of each day">
+      <div
+        className="plot short"
+        role="img"
+        aria-label="Line chart of open todos at the end of each day"
+      >
         <Gridlines scale={openScale} />
         <svg viewBox="0 0 1000 140" preserveAspectRatio="none" aria-hidden="true">
           <path className="area" d={`${line} ${floor}`} />
           <path className="line" d={line} />
         </svg>
         {hover !== null && <span className="crosshair" style={{ left: `${round(at(hover))}%` }} />}
-        <span className="dot" style={{ left: `${round(at(focus))}%`, bottom: `${round(level(days[focus]))}%` }} />
+        <span
+          className="dot"
+          style={{ left: `${round(at(focus))}%`, bottom: `${round(level(days[focus]))}%` }}
+        />
         <span
           className="point-label"
-          style={{ left: `${round(at(focus))}%`, bottom: `calc(${round(level(days[focus]))}% + 10px)`, transform: edge(at(focus)) }}
+          style={{
+            left: `${round(at(focus))}%`,
+            bottom: `calc(${round(level(days[focus]))}% + 10px)`,
+            transform: edge(at(focus)),
+          }}
         >
           {days[focus].open} open
         </span>
@@ -215,7 +280,10 @@ function AddedCompletedChart({ days }: { days: Day[] }) {
             <span
               key={day.date}
               className="hit"
-              style={{ left: `${round((index / days.length) * 100)}%`, width: `${round(100 / days.length)}%` }}
+              style={{
+                left: `${round((index / days.length) * 100)}%`,
+                width: `${round(100 / days.length)}%`,
+              }}
               onPointerEnter={() => setHover(index)}
             />
           ))}
@@ -257,10 +325,26 @@ export function StatsView({ days }: { days: Day[] }) {
   const totals = summarize(days, range);
   const period = `${range} days`;
   const tiles = [
-    { label: "Completed", value: totals.completed, note: `${signed(totals.completed - totals.completedBefore)} vs previous ${period}` },
-    { label: "Added", value: totals.added, note: `${signed(totals.added - totals.addedBefore)} vs previous ${period}` },
-    { label: "Open now", value: totals.open, note: `${signed(totals.open - totals.openBefore)} since ${format(shortDate, totals.since)}` },
-    { label: "Per day", value: (totals.completed / range).toFixed(1), note: "completed on average" },
+    {
+      label: "Completed",
+      value: totals.completed,
+      note: `${signed(totals.completed - totals.completedBefore)} vs previous ${period}`,
+    },
+    {
+      label: "Added",
+      value: totals.added,
+      note: `${signed(totals.added - totals.addedBefore)} vs previous ${period}`,
+    },
+    {
+      label: "Open now",
+      value: totals.open,
+      note: `${signed(totals.open - totals.openBefore)} since ${format(shortDate, totals.since)}`,
+    },
+    {
+      label: "Per day",
+      value: (totals.completed / range).toFixed(1),
+      note: "completed on average",
+    },
   ];
 
   return (
@@ -268,7 +352,13 @@ export function StatsView({ days }: { days: Day[] }) {
       <Calendar days={days} />
       <div className="choices">
         {RANGES.map((value) => (
-          <button key={value} type="button" className="pill" aria-pressed={value === range} onClick={() => setRange(value)}>
+          <button
+            key={value}
+            type="button"
+            className="pill"
+            aria-pressed={value === range}
+            onClick={() => setRange(value)}
+          >
             {value} days
           </button>
         ))}

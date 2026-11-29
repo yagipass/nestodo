@@ -1,22 +1,22 @@
 enhancement:
-  - head-branch: ['^feat/']
+  - head-branch: ["^feat/"]
 bug:
-  - head-branch: ['^fix/']
+  - head-branch: ["^fix/"]
 documentation:
-  - head-branch: ['^docs/']
+  - head-branch: ["^docs/"]
 maintenance:
-  - head-branch: ['^(build|chore|ci|refactor|style|test)/']
+  - head-branch: ["^(build|chore|ci|refactor|style|test)/"]
 mcp:
-  - head-branch: ['^[a-z]+/mcp-']
+  - head-branch: ["^[a-z]+/mcp-"]
 web:
   - changed-files:
-      - all-globs-to-any-file: ['apps/web/**', '!apps/web/e2e/**', '!apps/web/**/*.md']
+      - all-globs-to-any-file: ["apps/web/**", "!apps/web/e2e/**", "!apps/web/**/*.md"]
 android:
   - changed-files:
-      - any-glob-to-any-file: ['apps/android/app/src/main/**']
+      - any-glob-to-any-file: ["apps/android/app/src/main/**"]
 cli:
   - changed-files:
-      - any-glob-to-any-file: ['apps/cli/src/**']
+      - any-glob-to-any-file: ["apps/cli/src/**"]
 desktop:
   - changed-files:
-      - any-glob-to-any-file: ['apps/desktop/src/**']
+      - any-glob-to-any-file: ["apps/desktop/src/**"]

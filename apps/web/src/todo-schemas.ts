@@ -7,11 +7,18 @@ import { isTodoIcon } from "./todo-icon";
 import { MAX_COMMENT_LENGTH, MAX_TITLE_LENGTH } from "./todos";
 
 function maxUtf16Length(schema: z.ZodString, name: string, limit: number) {
-  return schema.refine((text) => text.length <= limit, `${name} must be ${limit} characters or fewer`).meta({ maxLength: limit });
+  return schema
+    .refine((text) => text.length <= limit, `${name} must be ${limit} characters or fewer`)
+    .meta({ maxLength: limit });
 }
 
 const todoFields = createInsertSchema(todos, {
-  title: (schema) => maxUtf16Length(schema.overwrite((title) => title.replace(/\r\n?|\n/g, " ")), "Title", MAX_TITLE_LENGTH),
+  title: (schema) =>
+    maxUtf16Length(
+      schema.overwrite((title) => title.replace(/\r\n?|\n/g, " ")),
+      "Title",
+      MAX_TITLE_LENGTH,
+    ),
   parentId: (schema) => schema.int().positive(),
   icon: (schema) => schema.refine(isTodoIcon, "Icon must be one emoji or one of your images"),
 });
@@ -24,20 +31,27 @@ export const commentBody = maxUtf16Length(
   MAX_COMMENT_LENGTH,
 );
 
-export const createTodoBody = todoFields.pick({ title: true, parentId: true, icon: true }).extend({ index: index.optional(), comment: commentBody.optional() });
+export const createTodoBody = todoFields
+  .pick({ title: true, parentId: true, icon: true })
+  .extend({ index: index.optional(), comment: commentBody.optional() });
 
 export const patchTodoBody = todoFields
   .pick({ title: true, parentId: true, icon: true, collapsed: true })
   .partial()
   .extend({ completed: z.boolean().optional(), index: index.optional() });
 
-export const restoreTodoBody = z.object({ parentId: z.number().int().positive().nullable().optional(), index: index.optional() });
+export const restoreTodoBody = z.object({
+  parentId: z.number().int().positive().nullable().optional(),
+  index: index.optional(),
+});
 
 export const todoIdParams = z.object({ id: z.coerce.number().int().positive() });
 
 export const deleteTodoQuery = z.object({ recursive: z.stringbool().default(false) });
 
-const commentText = maxUtf16Length(z.string(), "Comment", MAX_COMMENT_LENGTH).transform((body) => (body.trim() === "" ? "" : body));
+const commentText = maxUtf16Length(z.string(), "Comment", MAX_COMMENT_LENGTH).transform((body) =>
+  body.trim() === "" ? "" : body,
+);
 
 const commentImageIds = z
   .array(z.string().refine(isCommentImageId, "Image not found"))
@@ -46,7 +60,10 @@ const commentImageIds = z
 
 export const commentInput = z
   .object({ body: commentText.default(""), images: commentImageIds.default([]) })
-  .refine((comment) => comment.body !== "" || comment.images.length > 0, { message: "Comment must not be empty", path: ["body"] });
+  .refine((comment) => comment.body !== "" || comment.images.length > 0, {
+    message: "Comment must not be empty",
+    path: ["body"],
+  });
 
 export const commentEditInput = z.object({ body: commentText });
 

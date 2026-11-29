@@ -135,7 +135,8 @@ export class Sync {
       }
     } catch {
       this.failed = true;
-      for (const job of this.queue.splice(1)) if ("reject" in job) job.reject(new Error("sync stopped"));
+      for (const job of this.queue.splice(1))
+        if ("reject" in job) job.reject(new Error("sync stopped"));
       this.onFail();
     } finally {
       this.running = false;
@@ -161,7 +162,11 @@ export class Sync {
     switch (job.type) {
       case "create": {
         const res = await this.expect(
-          await this.send("POST", "/api/v1/todos", { title: job.title, parentId: this.parentId(job.parent), index: job.index }),
+          await this.send("POST", "/api/v1/todos", {
+            title: job.title,
+            parentId: this.parentId(job.parent),
+            index: job.index,
+          }),
           "create",
         );
         const { todo } = (await res.json()) as { todo: { id: number } };
@@ -171,35 +176,53 @@ export class Sync {
       }
       case "comment": {
         const path = `/api/v1/todos/${this.serverId(job.key)}/comments`;
-        const res = await this.expect(await this.send("POST", path, { body: job.body, images: job.images }), "comment");
+        const res = await this.expect(
+          await this.send("POST", path, { body: job.body, images: job.images }),
+          "comment",
+        );
         job.resolve(((await res.json()) as { comment: Comment }).comment);
         return;
       }
       case "comment-edit": {
-        const res = await this.expect(await this.send("PATCH", `/api/v1/comments/${job.id}`, { body: job.body }), "comment-edit");
+        const res = await this.expect(
+          await this.send("PATCH", `/api/v1/comments/${job.id}`, { body: job.body }),
+          "comment-edit",
+        );
         job.resolve(((await res.json()) as { comment: Comment }).comment);
         return;
       }
       case "comment-delete": {
         const res = await this.send("DELETE", `/api/v1/comments/${job.id}`);
-        if (!res.ok && res.status !== 404) throw new Error(`comment-delete failed with ${res.status}`);
+        if (!res.ok && res.status !== 404)
+          throw new Error(`comment-delete failed with ${res.status}`);
         job.resolve();
         return;
       }
       case "restore": {
         const path = `/api/v1/todos/${this.serverId(job.key)}/restore`;
-        await this.expect(await this.send("POST", path, { parentId: this.parentId(job.parent), index: job.index }), "restore");
+        await this.expect(
+          await this.send("POST", path, { parentId: this.parentId(job.parent), index: job.index }),
+          "restore",
+        );
         return;
       }
       case "delete": {
         const path = `/api/v1/todos/${this.serverId(job.key)}`;
-        const res = await this.send("DELETE", job.removed.length > 1 ? `${path}?recursive=true` : path);
+        const res = await this.send(
+          "DELETE",
+          job.removed.length > 1 ? `${path}?recursive=true` : path,
+        );
         if (!res.ok && res.status !== 404) throw new Error(`delete failed with ${res.status}`);
         return;
       }
       default: {
         const path = `/api/v1/todos/${this.serverId(job.key)}`;
-        const body = job.type === "title" ? { title: job.title } : job.type === "move" ? { parentId: this.parentId(job.parent), index: job.index } : job.fields;
+        const body =
+          job.type === "title"
+            ? { title: job.title }
+            : job.type === "move"
+              ? { parentId: this.parentId(job.parent), index: job.index }
+              : job.fields;
         await this.expect(await this.send("PATCH", path, body), job.type);
       }
     }

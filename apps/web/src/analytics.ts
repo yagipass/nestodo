@@ -4,7 +4,8 @@ import { projectToken } from "./analytics-token";
 export { analyticsAvailable } from "./analytics-token";
 
 function withoutQuery(value: unknown) {
-  if (typeof value !== "string" || !/^https?:\/\//i.test(value) || !URL.canParse(value)) return value;
+  if (typeof value !== "string" || !/^https?:\/\//i.test(value) || !URL.canParse(value))
+    return value;
   const { origin, pathname } = new URL(value);
   return origin + pathname;
 }

@@ -1,4 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import { flushSync } from "react-dom";
 import { useShared } from "@void/react";
 import { AppHeader, Avatar, useBackdropClose } from "./layout";
@@ -53,7 +62,10 @@ function send(method: string, path: string, body?: unknown) {
   return fetch(path, {
     method,
     keepalive: true,
-    headers: body === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
+    headers:
+      body === undefined
+        ? { Accept: "application/json" }
+        : { Accept: "application/json", "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -102,7 +114,12 @@ function composingKey(event: globalThis.KeyboardEvent) {
 }
 
 function isUndo(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">) {
-  return (event.key === "z" || event.key === "Z") && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey;
+  return (
+    (event.key === "z" || event.key === "Z") &&
+    (event.metaKey || event.ctrlKey) &&
+    !event.shiftKey &&
+    !event.altKey
+  );
 }
 
 function arrowStep(event: KeyboardEvent) {
@@ -158,7 +175,13 @@ function MovePicker({
   }
 
   return (
-    <dialog ref={dialog} className="move-to" aria-label={`Move "${name}" to`} onClose={onClose} {...backdrop}>
+    <dialog
+      ref={dialog}
+      className="move-to"
+      aria-label={`Move "${name}" to`}
+      onClose={onClose}
+      {...backdrop}
+    >
       <label className="search">
         <Icon name="filter" size={18} />
         <input
@@ -197,7 +220,9 @@ function MovePicker({
                   </span>
                 ))}
               </span>
-              {destination.path.length > 0 && <span className="move-to-path">{destination.path.join(" › ")}</span>}
+              {destination.path.length > 0 && (
+                <span className="move-to-path">{destination.path.join(" › ")}</span>
+              )}
             </li>
           ))}
         </ul>
@@ -220,7 +245,15 @@ function DoneBadge() {
   );
 }
 
-function IconPreviewRow({ title, image, done = false }: { title: string; image: string; done?: boolean }) {
+function IconPreviewRow({
+  title,
+  image,
+  done = false,
+}: {
+  title: string;
+  image: string;
+  done?: boolean;
+}) {
   return (
     <div className={done ? "icon-preview-row done" : "icon-preview-row"}>
       <span className="icon-preview-mark">
@@ -279,7 +312,10 @@ function IconPicker({
 
   useLayoutEffect(() => {
     if (view === null) {
-      (dialog.current?.querySelector<HTMLButtonElement>('.icon-choices [aria-pressed="true"]') ?? choices.current?.querySelector("button"))?.focus();
+      (
+        dialog.current?.querySelector<HTMLButtonElement>('.icon-choices [aria-pressed="true"]') ??
+        choices.current?.querySelector("button")
+      )?.focus();
     } else if (view.kind === "delete") {
       action.current?.focus();
     } else {
@@ -307,7 +343,9 @@ function IconPicker({
   }
 
   function back() {
-    show(view?.kind === "delete" ? { kind: "edit", image: view.image, name: view.image.name } : null);
+    show(
+      view?.kind === "delete" ? { kind: "edit", image: view.image, name: view.image.name } : null,
+    );
   }
 
   async function choose(chosen: File | undefined) {
@@ -320,10 +358,21 @@ function IconPicker({
       setProblem("The image could not be read.");
       return;
     }
-    show({ kind: "add", image, preview: URL.createObjectURL(square), name: nameFromFile(chosen.name) });
+    show({
+      kind: "add",
+      image,
+      preview: URL.createObjectURL(square),
+      name: nameFromFile(chosen.name),
+    });
   }
 
-  async function request(method: string, path: string, body: unknown, fallback: string, alsoDone?: number) {
+  async function request(
+    method: string,
+    path: string,
+    body: unknown,
+    fallback: string,
+    alsoDone?: number,
+  ) {
     setBusy(true);
     setProblem(null);
     const res = await fetch(path, {
@@ -348,14 +397,24 @@ function IconPicker({
     const imageName = nameIn(view.name);
     if (imageName === null) return;
     if (view.kind === "add") {
-      const res = await request("POST", "/api/v1/icons", { name: imageName, image: view.image }, "Could not add the image.");
+      const res = await request(
+        "POST",
+        "/api/v1/icons",
+        { name: imageName, image: view.image },
+        "Could not add the image.",
+      );
       if (!res) return;
       const { icon: added } = (await res.json()) as { icon: ImageIcon };
       latest.current.onAdded(added);
       if (open.current) latest.current.onPick(imageIcon(added.id));
       return;
     }
-    const res = await request("PATCH", `/api/v1/icons/${view.image.id}`, { name: imageName }, "Could not save the image.");
+    const res = await request(
+      "PATCH",
+      `/api/v1/icons/${view.image.id}`,
+      { name: imageName },
+      "Could not save the image.",
+    );
     if (!res) return;
     latest.current.onRenamed(((await res.json()) as { icon: ImageIcon }).icon);
     show(null);
@@ -363,7 +422,16 @@ function IconPicker({
 
   async function remove() {
     if (busy || view?.kind !== "delete") return;
-    if (!(await request("DELETE", `/api/v1/icons/${view.image.id}`, undefined, "Could not delete the image.", 404))) return;
+    if (
+      !(await request(
+        "DELETE",
+        `/api/v1/icons/${view.image.id}`,
+        undefined,
+        "Could not delete the image.",
+        404,
+      ))
+    )
+      return;
     latest.current.onDeleted(view.image.id);
     show(null);
   }
@@ -383,9 +451,17 @@ function IconPicker({
   );
 
   if (view?.kind === "delete") {
-    const used = Object.values(outline).filter((item) => item.icon === imageIcon(view.image.id)).length;
+    const used = Object.values(outline).filter(
+      (item) => item.icon === imageIcon(view.image.id),
+    ).length;
     return (
-      <dialog ref={dialog} className="icon-picker" aria-label={`Icon for "${name}"`} onClose={onClose} {...backdrop}>
+      <dialog
+        ref={dialog}
+        className="icon-picker"
+        aria-label={`Icon for "${name}"`}
+        onClose={onClose}
+        {...backdrop}
+      >
         <div className="icon-form-head">
           <button type="button" className="icon-button" aria-label="Back" onClick={back}>
             <Icon name="back" size={18} />
@@ -404,7 +480,13 @@ function IconPicker({
           <button type="button" className="pill" onClick={back}>
             Back
           </button>
-          <button ref={action} type="button" className="pill danger" disabled={busy} onClick={() => void remove()}>
+          <button
+            ref={action}
+            type="button"
+            className="pill danger"
+            disabled={busy}
+            onClick={() => void remove()}
+          >
             Delete
           </button>
         </div>
@@ -415,7 +497,13 @@ function IconPicker({
   if (view !== null) {
     const shown = view.kind === "add" ? view.preview : view.image.url;
     return (
-      <dialog ref={dialog} className="icon-picker" aria-label={`Icon for "${name}"`} onClose={onClose} {...backdrop}>
+      <dialog
+        ref={dialog}
+        className="icon-picker"
+        aria-label={`Icon for "${name}"`}
+        onClose={onClose}
+        {...backdrop}
+      >
         <form
           className="icon-form"
           onSubmit={(event) => {
@@ -462,7 +550,11 @@ function IconPicker({
           {problemNote}
           <div className="icon-form-actions">
             {view.kind === "edit" ? (
-              <button type="button" className="text-button icon-delete" onClick={() => show({ kind: "delete", image: view.image })}>
+              <button
+                type="button"
+                className="text-button icon-delete"
+                onClick={() => show({ kind: "delete", image: view.image })}
+              >
                 Delete image
               </button>
             ) : (
@@ -480,7 +572,13 @@ function IconPicker({
   }
 
   return (
-    <dialog ref={dialog} className="icon-picker" aria-label={`Icon for "${name}"`} onClose={onClose} {...backdrop}>
+    <dialog
+      ref={dialog}
+      className="icon-picker"
+      aria-label={`Icon for "${name}"`}
+      onClose={onClose}
+      {...backdrop}
+    >
       <p id="icon-images-label" className="icon-section">
         My icons
       </p>
@@ -501,18 +599,36 @@ function IconPicker({
             <img src={image.url} alt="" />
           </button>
         ))}
-        <button type="button" className="icon-add" title="Add image" aria-label="Add image" onClick={() => file.current?.click()}>
+        <button
+          type="button"
+          className="icon-add"
+          title="Add image"
+          aria-label="Add image"
+          onClick={() => file.current?.click()}
+        >
           <Icon name="add" size={18} />
         </button>
       </div>
-      <input ref={file} type="file" accept="image/*" hidden aria-label="Image" onChange={(event) => void choose(event.target.files?.[0])} />
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label="Image"
+        onChange={(event) => void choose(event.target.files?.[0])}
+      />
       {problemNote}
       <p id="icon-emoji-label" className="icon-section">
         Emoji
       </p>
       <div ref={choices} className="icon-choices" role="group" aria-labelledby="icon-emoji-label">
         {ICON_CHOICES.map((choice) => (
-          <button key={choice} type="button" aria-pressed={choice === icon} onClick={() => onPick(choice)}>
+          <button
+            key={choice}
+            type="button"
+            aria-pressed={choice === icon}
+            onClick={() => onPick(choice)}
+          >
             {choice}
           </button>
         ))}
@@ -546,7 +662,13 @@ function IconPicker({
   );
 }
 
-type Confirming = { kind: "done" | "delete"; key: string; focus?: Focus; before?: Focus; post?: () => boolean };
+type Confirming = {
+  kind: "done" | "delete";
+  key: string;
+  focus?: Focus;
+  before?: Focus;
+  post?: () => boolean;
+};
 
 function ConfirmDialog({
   outline,
@@ -574,9 +696,17 @@ function ConfirmDialog({
   }, []);
 
   return (
-    <dialog ref={dialog} className="confirm" aria-labelledby="confirm-title" onClose={onClose} {...backdrop}>
+    <dialog
+      ref={dialog}
+      className="confirm"
+      aria-labelledby="confirm-title"
+      onClose={onClose}
+      {...backdrop}
+    >
       <h2 id="confirm-title">
-        {kind === "done" ? `Mark "${name}" as done?` : `Delete "${name}" and the ${count} ${items} under it?`}
+        {kind === "done"
+          ? `Mark "${name}" as done?`
+          : `Delete "${name}" and the ${count} ${items} under it?`}
       </h2>
       {kind === "done" && (
         <p>
@@ -597,7 +727,12 @@ function ConfirmDialog({
         <button type="button" className="pill" onClick={() => dialog.current?.close()}>
           Cancel
         </button>
-        <button ref={action} type="button" className={kind === "done" ? "pill primary" : "pill danger"} onClick={onConfirm}>
+        <button
+          ref={action}
+          type="button"
+          className={kind === "done" ? "pill primary" : "pill danger"}
+          onClick={onConfirm}
+        >
           {kind === "done" ? "Mark all as done" : "Delete all"}
         </button>
       </div>
@@ -616,7 +751,9 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
   const [thread, setThread] = useState<string | null>(null);
   const [threadFocus, setThreadFocus] = useState<{ key: string; request: number } | null>(null);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const [attachments, setAttachments] = useState<ReadonlyMap<string, readonly Attachment[]>>(() => new Map());
+  const [attachments, setAttachments] = useState<ReadonlyMap<string, readonly Attachment[]>>(
+    () => new Map(),
+  );
   const [, setTracked] = useState(0);
   const [moving, setMoving] = useState<Focus | null>(null);
   const [picking, setPicking] = useState<Focus | null>(null);
@@ -654,7 +791,10 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
       if (refreshing.current || sync.pending || sync.failed) return;
       refreshing.current = true;
       const revision = sync.revision;
-      const [latest, latestIcons] = await Promise.all([latestTodos().catch(() => null), latestImages().catch(() => null)]);
+      const [latest, latestIcons] = await Promise.all([
+        latestTodos().catch(() => null),
+        latestImages().catch(() => null),
+      ]);
       refreshing.current = false;
       if (latestIcons) setImages(latestIcons);
       if (!latest || sync.revision !== revision || sync.pending || sync.failed) return;
@@ -744,7 +884,8 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
   function search(value: string) {
     setQuery(value);
     const found = searchHits(outline, rows, value);
-    const next = current !== null && found.includes(current) ? current : nextHit(rows, found, current, 1);
+    const next =
+      current !== null && found.includes(current) ? current : nextHit(rows, found, current, 1);
     setCurrent(next);
     if (next !== null) reveal(next);
   }
@@ -775,12 +916,21 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.altKey || composingKey(event)) return;
       const inDialog = event.target instanceof Element && event.target.closest("dialog") !== null;
-      if ((event.key === "o" || event.key === "O") && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
+      if (
+        (event.key === "o" || event.key === "O") &&
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey
+      ) {
         event.preventDefault();
         if (!inDialog) toggleShowDone();
         return;
       }
-      if (inDialog || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      if (
+        inDialog ||
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLTextAreaElement
+      )
+        return;
       if (isUndo(event)) {
         event.preventDefault();
         undo();
@@ -791,7 +941,11 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
       openSearch();
     };
     const onBeforeInput = (event: InputEvent) => {
-      if (event.inputType !== "historyUndo" || !(event.target instanceof Element && event.target.closest(".outline"))) return;
+      if (
+        event.inputType !== "historyUndo" ||
+        !(event.target instanceof Element && event.target.closest(".outline"))
+      )
+        return;
       event.preventDefault();
       undo();
     };
@@ -805,19 +959,30 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
 
   function needsConfirming(kind: Confirming["kind"], key: string) {
     if (sync.failed) return false;
-    return kind === "done" ? !outline[key].done && openUnder(outline, key).length > 0 : outline[key].children.length > 0;
+    return kind === "done"
+      ? !outline[key].done && openUnder(outline, key).length > 0
+      : outline[key].children.length > 0;
   }
 
-  function complete(key: string, index: number, pos: number, confirmed = false, before = focused()) {
-    if (!confirmed && needsConfirming("done", key)) return setConfirming({ kind: "done", key, focus: { key, pos }, before });
+  function complete(
+    key: string,
+    index: number,
+    pos: number,
+    confirmed = false,
+    before = focused(),
+  ) {
+    if (!confirmed && needsConfirming("done", key))
+      return setConfirming({ kind: "done", key, focus: { key, pos }, before });
     const change = toggleDone(outline, key);
     if (showDone || !change.outline[key].done) return apply(change, { key, pos }, before);
-    const next = rows.slice(index + 1).find((row) => row.depth <= rows[index].depth) ?? rows[index - 1];
+    const next =
+      rows.slice(index + 1).find((row) => row.depth <= rows[index].depth) ?? rows[index - 1];
     apply(change, next ? { key: next.key, pos: -1 } : undefined, before);
   }
 
   function check(key: string, post?: () => boolean) {
-    if (needsConfirming("done", key)) return setConfirming({ kind: "done", key, before: focused(), post });
+    if (needsConfirming("done", key))
+      return setConfirming({ kind: "done", key, before: focused(), post });
     checkAfter(key, post);
   }
 
@@ -828,8 +993,10 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
   }
 
   function removeRow(key: string, index: number, confirmed = false, before = focused()) {
-    if (!confirmed && needsConfirming("delete", key)) return setConfirming({ kind: "delete", key, focus: before, before });
-    const next = rows[index - 1] ?? rows.slice(index + 1).find((row) => row.depth <= rows[index].depth);
+    if (!confirmed && needsConfirming("delete", key))
+      return setConfirming({ kind: "delete", key, focus: before, before });
+    const next =
+      rows[index - 1] ?? rows.slice(index + 1).find((row) => row.depth <= rows[index].depth);
     apply(remove(outline, key), next ? { key: next.key, pos: -1 } : undefined, before);
   }
 
@@ -845,7 +1012,8 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
     }
     if (post) return checkAfter(key, post, before);
     const index = rows.findIndex((row) => row.key === key);
-    if (index < 0) apply(kind === "done" ? toggleDone(outline, key) : remove(outline, key), undefined, before);
+    if (index < 0)
+      apply(kind === "done" ? toggleDone(outline, key) : remove(outline, key), undefined, before);
     else if (kind === "delete") removeRow(key, index, true, before);
     else if (focus) complete(key, index, focus.pos, true, before);
     else apply(toggleDone(outline, key), undefined, before);
@@ -865,8 +1033,18 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
     if (!moving) return;
     setMoving(null);
     const index = rows.findIndex((row) => row.key === moving.key);
-    const next = index < 0 ? undefined : (rows.slice(index + 1).find((row) => row.depth <= rows[index].depth) ?? rows[index - 1]);
-    if (!apply(moveTo(outline, moving.key, target), next ? { key: next.key, pos: -1 } : undefined, moving)) pendingFocus.current = moving;
+    const next =
+      index < 0
+        ? undefined
+        : (rows.slice(index + 1).find((row) => row.depth <= rows[index].depth) ?? rows[index - 1]);
+    if (
+      !apply(
+        moveTo(outline, moving.key, target),
+        next ? { key: next.key, pos: -1 } : undefined,
+        moving,
+      )
+    )
+      pendingFocus.current = moving;
   }
 
   function closeMove() {
@@ -883,15 +1061,20 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
   function pickIcon(icon: string | null) {
     if (!picking) return;
     setPicking(null);
-    if (!outline[picking.key] || !apply(setIcon(outline, picking.key, icon), picking, picking)) pendingFocus.current = picking;
+    if (!outline[picking.key] || !apply(setIcon(outline, picking.key, icon), picking, picking))
+      pendingFocus.current = picking;
   }
 
   function addedImage(image: ImageIcon) {
-    setImages((current) => (current.some((candidate) => candidate.id === image.id) ? current : [...current, image]));
+    setImages((current) =>
+      current.some((candidate) => candidate.id === image.id) ? current : [...current, image],
+    );
   }
 
   function renamedImage(image: ImageIcon) {
-    setImages((current) => current.map((candidate) => (candidate.id === image.id ? image : candidate)));
+    setImages((current) =>
+      current.map((candidate) => (candidate.id === image.id ? image : candidate)),
+    );
   }
 
   function deletedImage(id: string) {
@@ -934,7 +1117,10 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
     });
   }
 
-  function editAttachments(key: string, update: (current: readonly Attachment[]) => readonly Attachment[]) {
+  function editAttachments(
+    key: string,
+    update: (current: readonly Attachment[]) => readonly Attachment[],
+  ) {
     setAttachments((current) => {
       const list = update(current.get(key) ?? NO_ATTACHMENTS);
       const next = new Map(current);
@@ -945,14 +1131,26 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
   }
 
   function countComments(key: string, delta: number) {
-    setOutline((current) => (current[key] ? setComments(current, key, Math.max(0, current[key].comments + delta)) : current));
+    setOutline((current) =>
+      current[key]
+        ? setComments(current, key, Math.max(0, current[key].comments + delta))
+        : current,
+    );
   }
 
   function pathOf(key: string) {
     const path: Crumb[] = [];
-    for (let parent = parentOf(outline, key); parent !== null && parent !== ROOT; parent = parentOf(outline, parent)) {
+    for (
+      let parent = parentOf(outline, key);
+      parent !== null && parent !== ROOT;
+      parent = parentOf(outline, parent)
+    ) {
       const icon = shownIcon(outline[parent].icon, images);
-      path.unshift({ key: parent, title: outline[parent].title || "Untitled", icon: icon && <TodoIconGlyph icon={icon} /> });
+      path.unshift({
+        key: parent,
+        title: outline[parent].title || "Untitled",
+        icon: icon && <TodoIconGlyph icon={icon} />,
+      });
     }
     return path;
   }
@@ -973,14 +1171,18 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
     input.setSelectionRange(pos, pos);
   }
 
-  function onPaste(event: ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>, maxLength: number) {
+  function onPaste(
+    event: ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>,
+    maxLength: number,
+  ) {
     const pasted = event.clipboardData.getData("text/plain");
     const url = encodePastedUrl(pasted);
     if (url === null || url === pasted.trim()) return;
     event.preventDefault();
     const input = event.currentTarget;
     const replaced = (input.selectionEnd ?? 0) - (input.selectionStart ?? 0);
-    if (input.value.length - replaced + url.length <= maxLength) document.execCommand("insertText", false, url);
+    if (input.value.length - replaced + url.length <= maxLength)
+      document.execCommand("insertText", false, url);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>, key: string) {
@@ -998,24 +1200,38 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
     };
 
     if (isUndo(event)) return handle(undo);
-    if (k === " " && event.ctrlKey) return handle(() => apply(setCollapsed(outline, key, !outline[key].collapsed), here));
+    if (k === " " && event.ctrlKey)
+      return handle(() => apply(setCollapsed(outline, key, !outline[key].collapsed), here));
     if (k === "Backspace" && mod && event.shiftKey) return handle(() => removeRow(key, index));
     if ((k === "m" || k === "M") && mod && event.shiftKey) return handle(() => openMove(here));
     if ((k === "e" || k === "E") && mod && event.shiftKey) return handle(() => openIcon(key));
     if (k === "Enter" && mod) return handle(() => complete(key, index, pos));
     if (k === "Enter" && event.shiftKey && !event.altKey) return handle(() => openThread(key));
-    if (k === "Escape" && thread !== null && !mod && !event.shiftKey) return handle(() => setThread(null));
-    if (k === "Enter" && !event.shiftKey && !event.altKey) return handle(() => apply(split(outline, key, pos, fresh(), shownKeys)));
-    if (k === "Tab") return handle(() => apply(event.shiftKey ? outdent(outline, key) : indent(outline, key, shownKeys), here));
+    if (k === "Escape" && thread !== null && !mod && !event.shiftKey)
+      return handle(() => setThread(null));
+    if (k === "Enter" && !event.shiftKey && !event.altKey)
+      return handle(() => apply(split(outline, key, pos, fresh(), shownKeys)));
+    if (k === "Tab")
+      return handle(() =>
+        apply(event.shiftKey ? outdent(outline, key) : indent(outline, key, shownKeys), here),
+      );
     if ((k === "ArrowUp" || k === "ArrowDown") && event.shiftKey && (event.altKey || mod)) {
       return handle(() => apply(moveBy(outline, key, k === "ArrowUp" ? -1 : 1, shownKeys), here));
     }
-    if ((k === "ArrowUp" || k === "ArrowDown") && mod) return handle(() => apply(setCollapsed(outline, key, k === "ArrowUp"), here));
+    if ((k === "ArrowUp" || k === "ArrowDown") && mod)
+      return handle(() => apply(setCollapsed(outline, key, k === "ArrowUp"), here));
     const step = arrowStep(event);
-    if (step !== 0 && !event.shiftKey && rows[index + step]) return handle(() => focusRow({ key: rows[index + step].key, pos }));
+    if (step !== 0 && !event.shiftKey && rows[index + step])
+      return handle(() => focusRow({ key: rows[index + step].key, pos }));
     if (k === "Backspace" && atStart) {
       const item = outline[key];
-      if (item.title === "" && item.comments === 0 && item.icon === null && item.children.length === 0) return handle(() => removeRow(key, index));
+      if (
+        item.title === "" &&
+        item.comments === 0 &&
+        item.icon === null &&
+        item.children.length === 0
+      )
+        return handle(() => removeRow(key, index));
       const merged = mergeIntoPrevious(outline, rows, key);
       if (merged) return handle(() => apply(merged));
     }
@@ -1029,7 +1245,8 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
             <label
               className="search"
               onBlur={(event) => {
-                if (!query && !event.currentTarget.contains(event.relatedTarget)) setSearching(false);
+                if (!query && !event.currentTarget.contains(event.relatedTarget))
+                  setSearching(false);
               }}
             >
               <Icon name="filter" size={18} />
@@ -1041,7 +1258,13 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
                 value={query}
                 onChange={(event) => search(event.target.value)}
                 onKeyDown={(event) => {
-                  if (composingKey(event.nativeEvent) || event.altKey || event.metaKey || event.ctrlKey) return;
+                  if (
+                    composingKey(event.nativeEvent) ||
+                    event.altKey ||
+                    event.metaKey ||
+                    event.ctrlKey
+                  )
+                    return;
                   if (event.key === "Enter") {
                     event.preventDefault();
                     step(event.shiftKey ? -1 : 1);
@@ -1080,12 +1303,24 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
                   </button>
                 </>
               )}
-              <button type="button" className="icon-button" aria-label="Close search" onClick={closeSearch}>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Close search"
+                onClick={closeSearch}
+              >
                 <Icon name="close" size={16} />
               </button>
             </label>
           ) : (
-            <button ref={searchButton} type="button" className="icon-button" aria-label="Search" data-tip="Search (/)" onClick={openSearch}>
+            <button
+              ref={searchButton}
+              type="button"
+              className="icon-button"
+              aria-label="Search"
+              data-tip="Search (/)"
+              onClick={openSearch}
+            >
               <Icon name="filter" size={20} />
             </button>
           )}
@@ -1123,12 +1358,29 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
             return (
               <li
                 key={row.key}
-                className={["row", hasChildren && "parent", item.done ? "done" : row.under && "under", icon !== null && "with-icon", thread === row.key && "threaded", at >= 0 && current === row.key && "current-match"]
+                className={[
+                  "row",
+                  hasChildren && "parent",
+                  item.done ? "done" : row.under && "under",
+                  icon !== null && "with-icon",
+                  thread === row.key && "threaded",
+                  at >= 0 && current === row.key && "current-match",
+                ]
                   .filter(Boolean)
                   .join(" ")}
               >
                 {through.map((continues, level) => (
-                  <span key={level} className={["guide", continues && "continues", level === row.depth - 1 && "branch"].filter(Boolean).join(" ")} aria-hidden="true" />
+                  <span
+                    key={level}
+                    className={[
+                      "guide",
+                      continues && "continues",
+                      level === row.depth - 1 && "branch",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    aria-hidden="true"
+                  />
                 ))}
                 <span className={stem ? "marker stem" : "marker"}>
                   {hasChildren && (
@@ -1179,7 +1431,9 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
                       maxLength={MAX_TITLE_LENGTH}
                       autoComplete="off"
                       spellCheck={false}
-                      onChange={(event) => onTitle(row.key, event.target.value, composing(event.nativeEvent))}
+                      onChange={(event) =>
+                        onTitle(row.key, event.target.value, composing(event.nativeEvent))
+                      }
                       onCompositionEnd={() => history.composed()}
                       onKeyDown={(event) => onKeyDown(event, row.key)}
                       onFocus={() => followCaret(row.key)}
@@ -1208,7 +1462,13 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
                 </button>
                 <button
                   type="button"
-                  className={["comment-button", item.comments > 0 && "has-comments", thread === row.key && "open"].filter(Boolean).join(" ")}
+                  className={[
+                    "comment-button",
+                    item.comments > 0 && "has-comments",
+                    thread === row.key && "open",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                   aria-label={`${item.comments === 0 ? "Comment on" : `${item.comments} ${item.comments === 1 ? "comment" : "comments"} on`} ${name}`}
                   aria-expanded={thread === row.key}
                   data-tip="Comments (⇧ Enter)"
@@ -1232,7 +1492,13 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
           })}
         </ul>
 
-        <button type="button" className="add-item" aria-label="Add item" data-tip="Add item" onClick={() => apply(append(outline, ROOT, fresh()))}>
+        <button
+          type="button"
+          className="add-item"
+          aria-label="Add item"
+          data-tip="Add item"
+          onClick={() => apply(append(outline, ROOT, fresh()))}
+        >
           <Icon name="add" size={26} />
         </button>
       </main>
@@ -1265,7 +1531,13 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
         />
       )}
       {moving && outline[moving.key] && (
-        <MovePicker outline={outline} moving={moving.key} showDone={showDone} onMove={moveRow} onClose={closeMove} />
+        <MovePicker
+          outline={outline}
+          moving={moving.key}
+          showDone={showDone}
+          onMove={moveRow}
+          onClose={closeMove}
+        />
       )}
       {picking && outline[picking.key] && (
         <IconPicker
@@ -1280,7 +1552,12 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
         />
       )}
       {confirming && outline[confirming.key] && (
-        <ConfirmDialog outline={outline} confirming={confirming} onConfirm={confirm} onClose={closeConfirm} />
+        <ConfirmDialog
+          outline={outline}
+          confirming={confirming}
+          onConfirm={confirm}
+          onClose={closeConfirm}
+        />
       )}
     </>
   );

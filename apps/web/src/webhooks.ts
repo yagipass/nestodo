@@ -4,19 +4,27 @@ export const WEBHOOK_EVENT = "todos.awaiting_note";
 
 export type WebhookHeader = { name: string; value: string; secret: boolean };
 
-export type WebhookTarget = { url: string; urlSecret: boolean; token: string; headers: WebhookHeader[] };
+export type WebhookTarget = {
+  url: string;
+  urlSecret: boolean;
+  token: string;
+  headers: WebhookHeader[];
+};
 
 export type WebhookEdit = Omit<WebhookTarget, "token"> & { token: string | null };
 
 type WebhookField = "url" | "headers";
 
-type NextTarget = { target: WebhookTarget; field: null; problem: null } | { target: null; field: WebhookField; problem: string };
+type NextTarget =
+  | { target: WebhookTarget; field: null; problem: null }
+  | { target: null; field: WebhookField; problem: string };
 
 type Waiting = { id: number; title: string; comments: readonly string[] };
 
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const HEADER_VALUE = /^[\x20-\x7e]+$/;
-const RESERVED_HEADER = /^(connection|content-length|content-type|host|keep-alive|te|trailer|transfer-encoding|upgrade|proxy-.+|cf-.+)$/;
+const RESERVED_HEADER =
+  /^(connection|content-length|content-type|host|keep-alive|te|trailer|transfer-encoding|upgrade|proxy-.+|cf-.+)$/;
 
 const storedTarget = z.object({
   url: z.string(),
@@ -28,29 +36,46 @@ const storedTarget = z.object({
 export function webhookUrlProblem(value: string, { allowHttp }: { allowHttp: boolean }) {
   if (!URL.canParse(value)) return "Enter a full URL, such as https://example.com/hook";
   const { protocol, username, password } = new URL(value);
-  if (protocol !== "https:" && !(allowHttp && protocol === "http:")) return "The URL must start with https://";
+  if (protocol !== "https:" && !(allowHttp && protocol === "http:"))
+    return "The URL must start with https://";
   if (username || password) return "Put the credentials in the token field, not in the URL";
   return null;
 }
 
-function nextHeaders(rows: readonly WebhookHeader[], saved: WebhookTarget | null, sameUrl: boolean) {
+function nextHeaders(
+  rows: readonly WebhookHeader[],
+  saved: WebhookTarget | null,
+  sameUrl: boolean,
+) {
   const headers: WebhookHeader[] = [];
   const seen = new Set<string>();
   for (const [index, row] of rows.entries()) {
     const name = row.name.trim();
     const value = row.value.trim();
     if (name === "" && value === "") continue;
-    const refuse = (reason: string) => ({ headers: null, problem: `Header ${index + 1}: ${reason}` });
+    const refuse = (reason: string) => ({
+      headers: null,
+      problem: `Header ${index + 1}: ${reason}`,
+    });
     const lower = name.toLowerCase();
-    if (!HEADER_NAME.test(name)) return refuse("the name is empty or has a character a header cannot use");
+    if (!HEADER_NAME.test(name))
+      return refuse("the name is empty or has a character a header cannot use");
     if (RESERVED_HEADER.test(lower)) return refuse(`${name} cannot be set here`);
     if (seen.has(lower)) return refuse(`${name} is listed twice`);
     seen.add(lower);
     if (value === "") {
-      const kept = saved?.headers.find((header) => header.secret && header.name.toLowerCase() === lower);
+      const kept = saved?.headers.find(
+        (header) => header.secret && header.name.toLowerCase() === lower,
+      );
       if (!kept) return refuse("enter a value");
-      if (!row.secret) return refuse("enter the value again to turn off Secret, since a saved secret cannot be shown");
-      if (!sameUrl) return refuse("enter the value again or remove the header, since a saved secret is not sent to a new URL");
+      if (!row.secret)
+        return refuse(
+          "enter the value again to turn off Secret, since a saved secret cannot be shown",
+        );
+      if (!sameUrl)
+        return refuse(
+          "enter the value again or remove the header, since a saved secret is not sent to a new URL",
+        );
       headers.push({ name, value: kept.value, secret: true });
       continue;
     }
@@ -60,11 +85,19 @@ function nextHeaders(rows: readonly WebhookHeader[], saved: WebhookTarget | null
   return { headers, problem: null };
 }
 
-export function nextWebhookTarget(edit: WebhookEdit, saved: WebhookTarget | null, { allowHttp }: { allowHttp: boolean }): NextTarget {
+export function nextWebhookTarget(
+  edit: WebhookEdit,
+  saved: WebhookTarget | null,
+  { allowHttp }: { allowHttp: boolean },
+): NextTarget {
   const refuse = (field: WebhookField, problem: string) => ({ target: null, field, problem });
   if (edit.url === "") {
     if (!saved?.urlSecret) return refuse("url", "Enter the URL to send to");
-    if (!edit.urlSecret) return refuse("url", "Enter the URL again to turn off Secret, since a saved secret cannot be shown");
+    if (!edit.urlSecret)
+      return refuse(
+        "url",
+        "Enter the URL again to turn off Secret, since a saved secret cannot be shown",
+      );
   } else {
     const problem = webhookUrlProblem(edit.url, { allowHttp });
     if (problem) return refuse("url", problem);
@@ -86,11 +119,19 @@ export function webhookTargetProblem({ token, headers }: WebhookTarget) {
 export function visibleWebhookTarget({ url, urlSecret, headers }: WebhookTarget) {
   return {
     url: urlSecret ? null : url,
-    headers: headers.map(({ name, value, secret }) => ({ name, secret, value: secret ? "" : value })),
+    headers: headers.map(({ name, value, secret }) => ({
+      name,
+      secret,
+      value: secret ? "" : value,
+    })),
   };
 }
 
-export function webhookRequest({ token, headers: listed }: WebhookTarget, project: string, waiting: readonly Waiting[]) {
+export function webhookRequest(
+  { token, headers: listed }: WebhookTarget,
+  project: string,
+  waiting: readonly Waiting[],
+) {
   const headers = new Headers(listed.map(({ name, value }): [string, string] => [name, value]));
   headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -124,7 +165,11 @@ export async function sealWebhookTarget(target: WebhookTarget, secretKey: string
   return btoa(String.fromCharCode(...iv, ...new Uint8Array(sealed)));
 }
 
-export async function openWebhookTarget(sealed: string, secretKey: string, userId: string): Promise<WebhookTarget> {
+export async function openWebhookTarget(
+  sealed: string,
+  secretKey: string,
+  userId: string,
+): Promise<WebhookTarget> {
   const bytes = Uint8Array.from(atob(sealed), (char) => char.charCodeAt(0));
   const opened = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: bytes.slice(0, IV_LENGTH), additionalData: encoder.encode(userId) },

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { MINUTE, sqliteTime } from "./time";
-import { clampIndex, depthOf, heightOf, isWithin, outlineOrder, todosAwaitingComment } from "./todos";
+import {
+  clampIndex,
+  depthOf,
+  heightOf,
+  isWithin,
+  outlineOrder,
+  todosAwaitingComment,
+} from "./todos";
 
 function row(id: number, parentId: number | null, position: number) {
   return { id, parentId, position };
@@ -61,7 +68,11 @@ describe("depthOf and heightOf", () => {
 describe("todosAwaitingComment", () => {
   const now = new Date("2026-10-30T12:00:00Z");
 
-  function todo(id: number, parentId: number | null, fields: { title?: string; comments?: string[]; completed?: boolean; age?: number } = {}) {
+  function todo(
+    id: number,
+    parentId: number | null,
+    fields: { title?: string; comments?: string[]; completed?: boolean; age?: number } = {},
+  ) {
     const createdAt = sqliteTime(now.getTime() - (fields.age ?? 5) * MINUTE);
     return {
       id,
@@ -97,16 +108,30 @@ describe("todosAwaitingComment", () => {
   });
 
   it("leaves other projects alone, including a nested todo that happens to share the root's title", () => {
-    const rows = [root, todo(2, null, { title: "Work", age: 60 }), todo(3, 2), todo(4, 2, { title: "Side projects", age: 60 }), todo(5, 4)];
+    const rows = [
+      root,
+      todo(2, null, { title: "Work", age: 60 }),
+      todo(3, 2),
+      todo(4, 2, { title: "Side projects", age: 60 }),
+      todo(5, 4),
+    ];
     expect(awaiting(rows)).toEqual([]);
   });
 
   it("finds the root even with spaces around its title, so a stray space does not silently stop the webhook", () => {
-    expect(awaiting([todo(1, null, { title: "\u00a0Side projects\u3000", age: 60 }), todo(2, 1)])).toEqual([2]);
+    expect(
+      awaiting([todo(1, null, { title: "\u00a0Side projects\u3000", age: 60 }), todo(2, 1)]),
+    ).toEqual([2]);
   });
 
   it("still waits on a todo whose comments are each just a URL or blank, so links shared for later get a comment about them too", () => {
-    const logs = [[" https://example.com/a?b=c#d \n"], ["HTTP://EXAMPLE.COM"], ["https://a.example", "https://b.example"], ["\u3000"], ["\u00a0", "https://a.example"]];
+    const logs = [
+      [" https://example.com/a?b=c#d \n"],
+      ["HTTP://EXAMPLE.COM"],
+      ["https://a.example", "https://b.example"],
+      ["\u3000"],
+      ["\u00a0", "https://a.example"],
+    ];
     const rows = [root, ...logs.map((comments, i) => todo(i + 2, 1, { comments }))];
     expect(awaiting(rows)).toEqual([2, 3, 4, 5, 6]);
   });
@@ -135,7 +160,9 @@ describe("todosAwaitingComment", () => {
   });
 
   it("checks a large outline in one pass, so one member's thousands of project-titled headings cannot stall the shared webhook run for everyone", () => {
-    const headings = Array.from({ length: 1000 }, (_, i) => todo(i + 1, null, { title: "Side projects", age: 60 }));
+    const headings = Array.from({ length: 1000 }, (_, i) =>
+      todo(i + 1, null, { title: "Side projects", age: 60 }),
+    );
     const other = todo(2000, null, { title: "Elsewhere", age: 60 });
     const elsewhere = Array.from({ length: 100 }, (_, i) => todo(3000 + i, 2000));
     const started = performance.now();
@@ -148,7 +175,10 @@ describe("todosAwaitingComment", () => {
   });
 
   it("picks each todo in exactly one of the runs 10 minutes apart, so the receiver is called once per todo and not again for one it left alone", () => {
-    const runs = Array.from({ length: 12 }, (_, i) => new Date(now.getTime() + (i - 8) * 10 * MINUTE));
+    const runs = Array.from(
+      { length: 12 },
+      (_, i) => new Date(now.getTime() + (i - 8) * 10 * MINUTE),
+    );
     for (let age = 0; age < 60; age += 0.5) {
       const rows = [root, todo(2, 1, { age })];
       expect(runs.filter((at) => awaiting(rows, at).length > 0)).toHaveLength(1);

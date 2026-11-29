@@ -6,9 +6,14 @@ import { isImageIconId } from "../../../../src/image-icons";
 
 const notFound = { error: "not_found", message: "Icon not found" } as const;
 
-export const PATCH = defineHandler.withValidator({ body: renameImageIconBody })(async (c, { body }) => {
+export const PATCH = defineHandler.withValidator({ body: renameImageIconBody })(async (
+  c,
+  { body },
+) => {
   const id = c.req.param("id") ?? "";
-  const icon = isImageIconId(id) ? await renameImageIcon(requireUser(c).email, id, body.name) : null;
+  const icon = isImageIconId(id)
+    ? await renameImageIcon(requireUser(c).email, id, body.name)
+    : null;
   return icon ? c.json({ icon }) : c.json(notFound, 404);
 });
 

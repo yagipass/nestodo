@@ -29,7 +29,12 @@ import {
 } from "./outline";
 import { MAX_DEPTH, MAX_TITLE_LENGTH } from "./todos";
 
-function todo(id: number, title: string, parentId: number | null = null, extra: { done?: boolean; collapsed?: boolean; comments?: number; icon?: string } = {}) {
+function todo(
+  id: number,
+  title: string,
+  parentId: number | null = null,
+  extra: { done?: boolean; collapsed?: boolean; comments?: number; icon?: string } = {},
+) {
   return {
     id,
     title,
@@ -99,7 +104,10 @@ describe("caretIn", () => {
 describe("fromTodos", () => {
   it("can reuse the keys of rows created in this tab, so reloading keeps their inputs and focus in place", () => {
     const keys = new Map([[1, "new1"]]);
-    const outline = fromTodos([todo(1, "made here"), todo(2, "child", 1)], (id) => keys.get(id) ?? `t${id}`);
+    const outline = fromTodos(
+      [todo(1, "made here"), todo(2, "child", 1)],
+      (id) => keys.get(id) ?? `t${id}`,
+    );
     expect(outline[ROOT].children).toEqual(["new1"]);
     expect(outline.new1.children).toEqual(["t2"]);
   });
@@ -130,13 +138,21 @@ describe("split", () => {
 
   it("opens an empty row above when Enter is pressed at the start, leaving the cursor on the original text", () => {
     const change = split(sample, "t5", 0, "n1", shown(sample));
-    expect(titles(change.outline)).toEqual([["work", [["release", ["write notes"]], "expenses"]], "", "home"]);
+    expect(titles(change.outline)).toEqual([
+      ["work", [["release", ["write notes"]], "expenses"]],
+      "",
+      "home",
+    ]);
     expect(change.ops).toEqual([{ type: "create", key: "n1", parent: ROOT, index: 1, title: "" }]);
     expect(change.focus).toEqual({ key: "t5", pos: 0 });
   });
 
   it("adds a sibling at the end of a parent whose children are all hidden as completed, so Enter acts as it does on a row without children", () => {
-    const outline = fromTodos([todo(1, "trip"), todo(2, "tickets", 1, { done: true }), todo(3, "home")]);
+    const outline = fromTodos([
+      todo(1, "trip"),
+      todo(2, "tickets", 1, { done: true }),
+      todo(3, "home"),
+    ]);
     const change = split(outline, "t1", "trip".length, "n1", shown(outline, false));
     expect(change.ops).toEqual([{ type: "create", key: "n1", parent: ROOT, index: 1, title: "" }]);
     expect(visibleRows(change.outline, false)).toEqual([
@@ -147,7 +163,12 @@ describe("split", () => {
   });
 
   it("starts the first child when some of the parent's children are on screen, even with others hidden, so the new row appears right under it", () => {
-    const outline = fromTodos([todo(1, "trip"), todo(2, "tickets", 1, { done: true }), todo(3, "passport", 1), todo(4, "home")]);
+    const outline = fromTodos([
+      todo(1, "trip"),
+      todo(2, "tickets", 1, { done: true }),
+      todo(3, "passport", 1),
+      todo(4, "home"),
+    ]);
     const change = split(outline, "t1", "trip".length, "n1", shown(outline, false));
     expect(change.ops).toEqual([{ type: "create", key: "n1", parent: "t1", index: 0, title: "" }]);
   });
@@ -173,7 +194,9 @@ describe("setIcon", () => {
     const change = setIcon(outline, "t1", "🛒")!;
     expect(change.outline.t1).toMatchObject({ title: "groceries", icon: "🛒" });
     expect(change.ops).toEqual([{ type: "update", key: "t1", fields: { icon: "🛒" } }]);
-    expect(setIcon(change.outline, "t1", null)!.ops).toEqual([{ type: "update", key: "t1", fields: { icon: null } }]);
+    expect(setIcon(change.outline, "t1", null)!.ops).toEqual([
+      { type: "update", key: "t1", fields: { icon: null } },
+    ]);
   });
 
   it("does nothing when the same icon is picked again, so it adds no undo step and no request", () => {
@@ -186,7 +209,11 @@ describe("withoutIcon", () => {
   const cat = "image:3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b";
 
   it("takes a deleted image off every row that showed it, matching what the server did, and leaves other icons alone", () => {
-    const outline = fromTodos([todo(1, "vet", null, { icon: cat }), todo(2, "food", 1, { icon: cat }), todo(3, "groceries", null, { icon: "🛒" })]);
+    const outline = fromTodos([
+      todo(1, "vet", null, { icon: cat }),
+      todo(2, "food", 1, { icon: cat }),
+      todo(3, "groceries", null, { icon: "🛒" }),
+    ]);
     const next = withoutIcon(outline, cat);
     expect([next.t1.icon, next.t2.icon, next.t3.icon]).toEqual([null, null, "🛒"]);
     expect(next.t1.title).toBe("vet");
@@ -200,7 +227,11 @@ describe("withoutIcon", () => {
 
 describe("indent and outdent", () => {
   it("nests a row as the last child of the row above and opens that row if it was collapsed", () => {
-    const outline = fromTodos([todo(1, "a", null, { collapsed: true }), todo(2, "a1", 1), todo(3, "b")]);
+    const outline = fromTodos([
+      todo(1, "a", null, { collapsed: true }),
+      todo(2, "a1", 1),
+      todo(3, "b"),
+    ]);
     const change = indent(outline, "t3", shown(outline))!;
     expect(titles(change.outline)).toEqual([["a", ["a1", "b"]]]);
     expect(change.outline.t1.collapsed).toBe(false);
@@ -211,8 +242,14 @@ describe("indent and outdent", () => {
   });
 
   it("skips hidden completed rows so a row never disappears into one the user cannot see", () => {
-    const outline = fromTodos([todo(1, "visible"), todo(2, "hidden", null, { done: true }), todo(3, "row")]);
-    expect(indent(outline, "t3", shown(outline, false))!.ops).toEqual([{ type: "move", key: "t3", parent: "t1", index: 0 }]);
+    const outline = fromTodos([
+      todo(1, "visible"),
+      todo(2, "hidden", null, { done: true }),
+      todo(3, "row"),
+    ]);
+    expect(indent(outline, "t3", shown(outline, false))!.ops).toEqual([
+      { type: "move", key: "t3", parent: "t1", index: 0 },
+    ]);
   });
 
   it("does nothing when the only rows above are hidden as completed, rather than nesting into one nobody can see", () => {
@@ -226,14 +263,26 @@ describe("indent and outdent", () => {
 
   it("does nothing when the row or a row under it would end up deeper than the server allows, rather than making a change that fails to save", () => {
     const parent = MAX_DEPTH - 2;
-    const outline = fromTodos([...chain(parent), todo(100, "a", parent), todo(101, "b", parent), todo(102, "under b", 101), todo(103, "c", parent)]);
+    const outline = fromTodos([
+      ...chain(parent),
+      todo(100, "a", parent),
+      todo(101, "b", parent),
+      todo(102, "under b", 101),
+      todo(103, "c", parent),
+    ]);
     expect(indent(outline, "t101", shown(outline))).toBeNull();
-    expect(indent(outline, "t103", shown(outline))!.ops).toEqual([{ type: "move", key: "t103", parent: "t101", index: 1 }]);
+    expect(indent(outline, "t103", shown(outline))!.ops).toEqual([
+      { type: "move", key: "t103", parent: "t101", index: 1 },
+    ]);
   });
 
   it("places an outdented row right after its old parent and leaves the following siblings where they were", () => {
     const change = outdent(sample, "t2")!;
-    expect(titles(change.outline)).toEqual([["work", ["expenses"]], ["release", ["write notes"]], "home"]);
+    expect(titles(change.outline)).toEqual([
+      ["work", ["expenses"]],
+      ["release", ["write notes"]],
+      "home",
+    ]);
     expect(change.ops).toEqual([{ type: "move", key: "t2", parent: ROOT, index: 1 }]);
   });
 
@@ -245,7 +294,10 @@ describe("indent and outdent", () => {
 describe("moveBy", () => {
   it("sends the final position among siblings, which is what the server expects", () => {
     const change = moveBy(sample, "t1", 1, shown(sample))!;
-    expect(titles(change.outline)).toEqual(["home", ["work", [["release", ["write notes"]], "expenses"]]]);
+    expect(titles(change.outline)).toEqual([
+      "home",
+      ["work", [["release", ["write notes"]], "expenses"]],
+    ]);
     expect(change.ops).toEqual([{ type: "move", key: "t1", parent: ROOT, index: 1 }]);
   });
 
@@ -273,18 +325,28 @@ describe("moveBy", () => {
 describe("moveTo", () => {
   it("puts the row with its subtree at the end of the chosen todo's children in a single move", () => {
     const change = moveTo(sample, "t2", "t5");
-    expect(titles(change.outline)).toEqual([["work", ["expenses"]], ["home", [["release", ["write notes"]]]]]);
+    expect(titles(change.outline)).toEqual([
+      ["work", ["expenses"]],
+      ["home", [["release", ["write notes"]]]],
+    ]);
     expect(change.ops).toEqual([{ type: "move", key: "t2", parent: "t5", index: 0 }]);
   });
 
   it("sends the final position when the row is moved to the end of its own parent, which is what the server expects", () => {
     const change = moveTo(sample, "t2", "t1");
-    expect(titles(change.outline)).toEqual([["work", ["expenses", ["release", ["write notes"]]]], "home"]);
+    expect(titles(change.outline)).toEqual([
+      ["work", ["expenses", ["release", ["write notes"]]]],
+      "home",
+    ]);
     expect(change.ops).toEqual([{ type: "move", key: "t2", parent: "t1", index: 1 }]);
   });
 
   it("leaves a collapsed todo closed, so the rows the user is working among do not jump around", () => {
-    const outline = fromTodos([todo(1, "a", null, { collapsed: true }), todo(2, "a1", 1), todo(3, "b")]);
+    const outline = fromTodos([
+      todo(1, "a", null, { collapsed: true }),
+      todo(2, "a1", 1),
+      todo(3, "b"),
+    ]);
     const change = moveTo(outline, "t3", "t1");
     expect(change.outline.t1.collapsed).toBe(true);
     expect(change.ops).toEqual([{ type: "move", key: "t3", parent: "t1", index: 1 }]);
@@ -306,12 +368,21 @@ describe("destinations", () => {
   });
 
   it("finds todos by title regardless of case, even inside collapsed ones that are out of sight", () => {
-    const outline = fromTodos([todo(1, "work", null, { collapsed: true }), todo(2, "Release", 1), todo(3, "home")]);
+    const outline = fromTodos([
+      todo(1, "work", null, { collapsed: true }),
+      todo(2, "Release", 1),
+      todo(3, "home"),
+    ]);
     expect(destinations(outline, "t3", true, " rel ").map((d) => d.key)).toEqual(["t2"]);
   });
 
   it("leaves out completed todos and everything under them while completed todos are hidden", () => {
-    const outline = fromTodos([todo(1, "old", null, { done: true }), todo(2, "inside old", 1), todo(3, "open"), todo(4, "row")]);
+    const outline = fromTodos([
+      todo(1, "old", null, { done: true }),
+      todo(2, "inside old", 1),
+      todo(3, "open"),
+      todo(4, "row"),
+    ]);
     expect(destinations(outline, "t4", false, "").map((d) => d.key)).toEqual(["t3"]);
     expect(destinations(outline, "t4", true, "").map((d) => d.key)).toEqual(["t1", "t2", "t3"]);
   });
@@ -319,13 +390,20 @@ describe("destinations", () => {
   it("leaves out todos that would put the moved row or a row under it deeper than the server allows", () => {
     const outline = fromTodos([...chain(MAX_DEPTH), todo(100, "branch"), todo(101, "leaf", 100)]);
     const levels = (count: number) => chain(count).map((t) => `t${t.id}`);
-    expect(destinations(outline, "t100", true, "").map((d) => d.key)).toEqual(levels(MAX_DEPTH - 2));
-    expect(destinations(outline, "t101", true, "").map((d) => d.key)).toEqual([...levels(MAX_DEPTH - 1), "t100"]);
+    expect(destinations(outline, "t100", true, "").map((d) => d.key)).toEqual(
+      levels(MAX_DEPTH - 2),
+    );
+    expect(destinations(outline, "t101", true, "").map((d) => d.key)).toEqual([
+      ...levels(MAX_DEPTH - 1),
+      "t100",
+    ]);
   });
 
   it("leaves out todos without a title, which could not be told apart in the list", () => {
     const outline = fromTodos([todo(1, " "), todo(2, "under blank", 1), todo(3, "row")]);
-    expect(destinations(outline, "t3", true, "")).toEqual([{ key: "t2", title: "under blank", path: [" "] }]);
+    expect(destinations(outline, "t3", true, "")).toEqual([
+      { key: "t2", title: "under blank", path: [" "] },
+    ]);
   });
 });
 
@@ -369,7 +447,10 @@ describe("mergeIntoPrevious", () => {
   });
 
   it("refuses for an icon kind this app cannot draw yet, so an older app never drops what a newer one set", () => {
-    const outline = fromTodos([todo(1, "buy "), todo(2, "milk", null, { icon: "line:cart:green" })]);
+    const outline = fromTodos([
+      todo(1, "buy "),
+      todo(2, "milk", null, { icon: "line:cart:green" }),
+    ]);
     expect(mergeIntoPrevious(outline, rowsOf(outline), "t2")).toBeNull();
   });
 
@@ -379,7 +460,10 @@ describe("mergeIntoPrevious", () => {
   });
 
   it("refuses when the joined title would be longer than the server accepts", () => {
-    const outline = fromTodos([todo(1, "x".repeat(MAX_TITLE_LENGTH - 50)), todo(2, "y".repeat(51))]);
+    const outline = fromTodos([
+      todo(1, "x".repeat(MAX_TITLE_LENGTH - 50)),
+      todo(2, "y".repeat(51)),
+    ]);
     expect(mergeIntoPrevious(outline, rowsOf(outline), "t2")).toBeNull();
   });
 });
@@ -433,7 +517,12 @@ describe("completing", () => {
 });
 
 describe("undoFor", () => {
-  const folded = fromTodos([todo(1, "trip"), todo(2, "packing", null, { collapsed: true }), todo(3, "socks", 2), todo(4, "passport")]);
+  const folded = fromTodos([
+    todo(1, "trip"),
+    todo(2, "packing", null, { collapsed: true }),
+    todo(3, "socks", 2),
+    todo(4, "passport"),
+  ]);
   const pair = fromTodos([todo(1, "buy "), todo(2, "milk")]);
   const marked = fromTodos([todo(1, "groceries", null, { icon: "🛒" }), todo(2, "dentist")]);
   const edits: [string, Outline, Change][] = [
@@ -477,8 +566,12 @@ describe("undoFor", () => {
 
   it("puts back the icon a row had before, including none, in one request", () => {
     const outline = fromTodos([todo(1, "groceries", null, { icon: "🛒" }), todo(2, "dentist")]);
-    expect(undoFor(outline, setIcon(outline, "t1", "🥛")!.ops)).toEqual([{ type: "update", key: "t1", fields: { icon: "🛒" } }]);
-    expect(undoFor(outline, setIcon(outline, "t2", "🦷")!.ops)).toEqual([{ type: "update", key: "t2", fields: { icon: null } }]);
+    expect(undoFor(outline, setIcon(outline, "t1", "🥛")!.ops)).toEqual([
+      { type: "update", key: "t1", fields: { icon: "🛒" } },
+    ]);
+    expect(undoFor(outline, setIcon(outline, "t2", "🦷")!.ops)).toEqual([
+      { type: "update", key: "t2", fields: { icon: null } },
+    ]);
   });
 
   it("reopens exactly the todos a completion took along, leaving the ones completed before it as they were", () => {
@@ -508,7 +601,15 @@ describe("undoFor", () => {
 
     const undo = undoFor(outline, removed.ops);
 
-    expect(undo).toEqual([{ type: "restore", key: "t2", parent: ROOT, index: 1, items: [outline.t2, outline.t3, outline.t4] }]);
+    expect(undo).toEqual([
+      {
+        type: "restore",
+        key: "t2",
+        parent: ROOT,
+        index: 1,
+        items: [outline.t2, outline.t3, outline.t4],
+      },
+    ]);
     expect(applyOps(removed.outline, undo)).toEqual(outline);
   });
 

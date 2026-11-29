@@ -27,7 +27,11 @@ describe("the profile", () => {
   it("starts with no name or picture, so every app falls back to the email address and the generic icon", async () => {
     const email = `${randomUUID()}@e2e.test`;
 
-    expect(await (await signedInUser(email)).profile()).toEqual({ email, name: null, avatarUrl: null });
+    expect(await (await signedInUser(email)).profile()).toEqual({
+      email,
+      name: null,
+      avatarUrl: null,
+    });
   });
 
   it("follows the member to another device, because the name belongs to the account", async () => {
@@ -72,7 +76,15 @@ describe("the profile", () => {
 
   it("is refused without signing in", async () => {
     expect((await new Session().request("/api/v1/profile", { origin: null })).status).toBe(401);
-    expect((await new Session().request("/api/v1/profile", { method: "PUT", origin: null, body: { name: "Kim" } })).status).toBe(401);
+    expect(
+      (
+        await new Session().request("/api/v1/profile", {
+          method: "PUT",
+          origin: null,
+          body: { name: "Kim" },
+        })
+      ).status,
+    ).toBe(401);
   });
 });
 
@@ -133,7 +145,9 @@ describe("the avatar", () => {
     const member = await signedInUser();
     const avatarUrl = await withAvatar(member);
 
-    const res = await member.uploadAvatar(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'));
+    const res = await member.uploadAvatar(
+      Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
+    );
 
     expect(res.status).toBe(400);
     expect((await issuesOf(res)).map(({ path }) => path)).toEqual(["image"]);

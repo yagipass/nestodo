@@ -17,7 +17,9 @@ describe("nameFromFile", () => {
     const name = nameFromFile(`${"a".repeat(MAX_IMAGE_NAME_LENGTH - 1)}🐈.png`);
     expect(name).toBe("a".repeat(MAX_IMAGE_NAME_LENGTH - 1));
     expect(imageNameProblem(name)).toBeNull();
-    expect(nameFromFile(`${"a".repeat(MAX_IMAGE_NAME_LENGTH + 5)}.png`)).toHaveLength(MAX_IMAGE_NAME_LENGTH);
+    expect(nameFromFile(`${"a".repeat(MAX_IMAGE_NAME_LENGTH + 5)}.png`)).toHaveLength(
+      MAX_IMAGE_NAME_LENGTH,
+    );
   });
 });
 

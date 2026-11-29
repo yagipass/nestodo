@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
-import { json, png, runCron, signedInUser, storedObjectKeys, type Comment, type CommentImage } from "./helpers";
+import {
+  json,
+  png,
+  runCron,
+  signedInUser,
+  storedObjectKeys,
+  type Comment,
+  type CommentImage,
+} from "./helpers";
 
 const DAILY = "0 18 * * *";
 const HOUR = 60 * 60 * 1000;
@@ -34,12 +42,19 @@ describe("pictures on a comment", () => {
     const first = await member.uploadedCommentImage(before);
     const second = await member.uploadedCommentImage(after);
 
-    const res = await member.postComment(todo.id, { body: "fixed, see the photos", images: [second.id, first.id] });
+    const res = await member.postComment(todo.id, {
+      body: "fixed, see the photos",
+      images: [second.id, first.id],
+    });
 
     expect(res.status).toBe(201);
     expect((await json<{ comment: Comment }>(res)).comment.images).toEqual([second, first]);
     const [, comment] = await member.timeline(todo.id);
-    expect(comment).toMatchObject({ type: "comment", body: "fixed, see the photos", images: [second, first] });
+    expect(comment).toMatchObject({
+      type: "comment",
+      body: "fixed, see the photos",
+      images: [second, first],
+    });
     const served = await member.request(first.url);
     expect(served.status).toBe(200);
     expect(served.headers.get("content-type")).toBe("image/png");
@@ -52,7 +67,11 @@ describe("pictures on a comment", () => {
     const todo = await member.createTodo("call the plumber", { comment: "no answer" });
 
     expect((await member.comment(todo.id, "try again tomorrow")).images).toEqual([]);
-    expect((await member.timeline(todo.id)).filter((item) => item.type === "comment").map((item) => (item as Comment).images)).toEqual([[], []]);
+    expect(
+      (await member.timeline(todo.id))
+        .filter((item) => item.type === "comment")
+        .map((item) => (item as Comment).images),
+    ).toEqual([[], []]);
   });
 
   it("allows a comment that is only pictures, stored with no text, while one with neither text nor pictures is still refused", async () => {
@@ -62,7 +81,10 @@ describe("pictures on a comment", () => {
 
     const res = await member.postComment(todo.id, { body: " \n", images: [photo.id] });
     expect(res.status).toBe(201);
-    expect((await json<{ comment: Comment }>(res)).comment).toMatchObject({ body: "", images: [photo] });
+    expect((await json<{ comment: Comment }>(res)).comment).toMatchObject({
+      body: "",
+      images: [photo],
+    });
 
     const blank = await member.postComment(todo.id, { body: "  ", images: [] });
     expect(blank.status).toBe(400);
@@ -73,16 +95,31 @@ describe("pictures on a comment", () => {
   it("refuses more than 4 pictures or the same picture twice, so a comment stays readable and every picture shows once", async () => {
     const member = await signedInUser();
     const todo = await member.createTodo("move house");
-    const photos = await Promise.all(Array.from({ length: 5 }, () => member.uploadedCommentImage()));
+    const photos = await Promise.all(
+      Array.from({ length: 5 }, () => member.uploadedCommentImage()),
+    );
 
-    const tooMany = await member.postComment(todo.id, { body: "boxes", images: photos.map((photo) => photo.id) });
-    const twice = await member.postComment(todo.id, { body: "boxes", images: [photos[0].id, photos[0].id] });
+    const tooMany = await member.postComment(todo.id, {
+      body: "boxes",
+      images: photos.map((photo) => photo.id),
+    });
+    const twice = await member.postComment(todo.id, {
+      body: "boxes",
+      images: [photos[0].id, photos[0].id],
+    });
 
     expect([tooMany.status, twice.status]).toEqual([400, 400]);
     expect(await messageOf(tooMany)).toContain("up to 4 images");
     expect(await messageOf(twice)).toContain("Each image can be added once");
     expect((await member.todos())[0].commentCount).toBe(0);
-    expect((await member.postComment(todo.id, { body: "boxes", images: photos.slice(0, 4).map((photo) => photo.id) })).status).toBe(201);
+    expect(
+      (
+        await member.postComment(todo.id, {
+          body: "boxes",
+          images: photos.slice(0, 4).map((photo) => photo.id),
+        })
+      ).status,
+    ).toBe(201);
   });
 
   it("refuses a picture that is already on another comment, so deleting one comment never takes a picture away from another", async () => {
@@ -95,7 +132,9 @@ describe("pictures on a comment", () => {
 
     expect(res.status).toBe(400);
     expect(await json(res)).toEqual({ error: "invalid_images", message: "Image not found" });
-    expect((await member.timeline(todo.id)).filter((item) => item.type === "comment")).toMatchObject([{ body: "planted", images: [photo] }]);
+    expect(
+      (await member.timeline(todo.id)).filter((item) => item.type === "comment"),
+    ).toMatchObject([{ body: "planted", images: [photo] }]);
   });
 
   it("posts only one of two comments sent at once with the same picture, so a double send never leaves an empty comment behind", async () => {
@@ -103,10 +142,14 @@ describe("pictures on a comment", () => {
     const todo = await member.createTodo("garage door");
     const photo = await member.uploadedCommentImage();
 
-    const statuses = (await Promise.all([1, 2].map(() => member.postComment(todo.id, { images: [photo.id] })))).map((res) => res.status);
+    const statuses = (
+      await Promise.all([1, 2].map(() => member.postComment(todo.id, { images: [photo.id] })))
+    ).map((res) => res.status);
 
     expect(statuses.sort()).toEqual([201, 400]);
-    expect((await member.timeline(todo.id)).filter((item) => item.type === "comment")).toMatchObject([{ body: "", images: [photo] }]);
+    expect(
+      (await member.timeline(todo.id)).filter((item) => item.type === "comment"),
+    ).toMatchObject([{ body: "", images: [photo] }]);
     expect((await member.todos())[0].commentCount).toBe(1);
   });
 
@@ -141,17 +184,24 @@ describe("editing a comment with pictures", () => {
     const member = await signedInUser();
     const todo = await member.createTodo("repair the bike");
     const photo = await member.uploadedCommentImage();
-    const withPhoto = await json<{ comment: Comment }>(await member.postComment(todo.id, { body: "chain is rusty", images: [photo.id] }));
+    const withPhoto = await json<{ comment: Comment }>(
+      await member.postComment(todo.id, { body: "chain is rusty", images: [photo.id] }),
+    );
     const textOnly = await member.comment(todo.id, "ordered a new chain");
 
     const cleared = await member.editComment(withPhoto.comment.id, "");
     const refused = await member.editComment(textOnly.id, " ");
 
     expect(cleared.status).toBe(200);
-    expect((await json<{ comment: Comment }>(cleared)).comment).toMatchObject({ body: "", images: [photo] });
+    expect((await json<{ comment: Comment }>(cleared)).comment).toMatchObject({
+      body: "",
+      images: [photo],
+    });
     expect(refused.status).toBe(400);
     expect(await messageOf(refused)).toContain("Comment must not be empty");
-    expect((await member.timeline(todo.id)).filter((item) => item.type === "comment")).toMatchObject([
+    expect(
+      (await member.timeline(todo.id)).filter((item) => item.type === "comment"),
+    ).toMatchObject([
       { body: "", images: [photo] },
       { body: "ordered a new chain", images: [] },
     ]);
@@ -164,7 +214,9 @@ describe("forgetting pictures", () => {
     const todo = await member.createTodo("wallpaper");
     const photo = await member.uploadedCommentImage();
     const kept = await member.uploadedCommentImage();
-    const { comment } = await json<{ comment: Comment }>(await member.postComment(todo.id, { body: "old one", images: [photo.id] }));
+    const { comment } = await json<{ comment: Comment }>(
+      await member.postComment(todo.id, { body: "old one", images: [photo.id] }),
+    );
     await member.postComment(todo.id, { body: "new one", images: [kept.id] });
 
     expect((await member.deleteComment(comment.id)).status).toBe(204);

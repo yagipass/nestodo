@@ -1,13 +1,44 @@
 import { env } from "cloudflare:workers";
 import { HTTPException } from "hono/http-exception";
-import { and, db, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, notInArray, sql } from "void/db";
-import { archivedTodos, commentImages, todoComments, todoEvents, todos, trashedTodos } from "@schema";
+import {
+  and,
+  db,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  notInArray,
+  sql,
+} from "void/db";
+import {
+  archivedTodos,
+  commentImages,
+  todoComments,
+  todoEvents,
+  todos,
+  trashedTodos,
+} from "@schema";
 import { deleteStoredCommentImages } from "./comment-image-service";
 import { presentCommentImage, type CommentImage } from "./comment-images";
 import { hasImageIcon } from "./image-icon-service";
 import { DAY, inUtc, sqliteTime } from "./time";
 import { imageIdOf } from "./todo-icon";
-import { awaitingCommentWindow, clampIndex, depthOf, heightOf, isWithin, KEEP_COMPLETED_DAYS, MAX_COMMENT_LENGTH, MAX_DEPTH, outlineOrder, type Placed } from "./todos";
+import {
+  awaitingCommentWindow,
+  clampIndex,
+  depthOf,
+  heightOf,
+  isWithin,
+  KEEP_COMPLETED_DAYS,
+  MAX_COMMENT_LENGTH,
+  MAX_DEPTH,
+  outlineOrder,
+  type Placed,
+} from "./todos";
 
 export type TodoChanges = {
   title?: string;
@@ -35,7 +66,14 @@ const insertColumns = {
 
 const columns = { ...insertColumns, commentCount };
 
-type Todo = Placed & { title: string; icon: string | null; completedAt: string | null; collapsed: boolean; createdAt: string; commentCount: number };
+type Todo = Placed & {
+  title: string;
+  icon: string | null;
+  completedAt: string | null;
+  collapsed: boolean;
+  createdAt: string;
+  commentCount: number;
+};
 
 const now = sql`(datetime('now'))`;
 
@@ -49,7 +87,8 @@ function invalidPlacement(message: string) {
 
 async function assertIcon(userId: string, icon: string | null | undefined) {
   const id = imageIdOf(icon ?? null);
-  if (id !== null && !(await hasImageIcon(userId, id))) throw rejected(400, "invalid_icon", "Icon not found");
+  if (id !== null && !(await hasImageIcon(userId, id)))
+    throw rejected(400, "invalid_icon", "Icon not found");
 }
 
 function ownedBy(userId: string, id: number) {
@@ -57,7 +96,10 @@ function ownedBy(userId: string, id: number) {
 }
 
 function siblingsUnder(userId: string, parentId: number | null) {
-  return and(eq(todos.userId, userId), parentId === null ? isNull(todos.parentId) : eq(todos.parentId, parentId));
+  return and(
+    eq(todos.userId, userId),
+    parentId === null ? isNull(todos.parentId) : eq(todos.parentId, parentId),
+  );
 }
 
 function openGap(userId: string, parentId: number | null, position: number) {
@@ -100,7 +142,14 @@ function completeUnder(userId: string, id: number) {
   return db
     .update(todos)
     .set({ completedAt: now, updatedAt: now })
-    .where(and(eq(todos.userId, userId), isNull(todos.completedAt), ne(todos.id, id), inArray(todos.id, subtreeOf(userId, id))))
+    .where(
+      and(
+        eq(todos.userId, userId),
+        isNull(todos.completedAt),
+        ne(todos.id, id),
+        inArray(todos.id, subtreeOf(userId, id)),
+      ),
+    )
     .returning({ id: todos.id });
 }
 
@@ -109,7 +158,14 @@ function reopenAbove(userId: string, id: number, onlyIfOpenBelow: boolean) {
   return db
     .update(todos)
     .set({ completedAt: null, updatedAt: now })
-    .where(and(eq(todos.userId, userId), isNotNull(todos.completedAt), inArray(todos.id, lineageOf(userId, id)), onlyIfOpenBelow ? open : undefined))
+    .where(
+      and(
+        eq(todos.userId, userId),
+        isNotNull(todos.completedAt),
+        inArray(todos.id, lineageOf(userId, id)),
+        onlyIfOpenBelow ? open : undefined,
+      ),
+    )
     .returning({ id: todos.id });
 }
 
@@ -122,7 +178,8 @@ const todoSql = `${todosSql} AND id = ?`;
 
 const placementsSql = "SELECT id, parent_id AS parentId, position FROM todos WHERE user_id = ?";
 
-const trashedSql = "SELECT id, parent_id AS parentId, position FROM trashed_todos WHERE user_id = ? AND batch = ?";
+const trashedSql =
+  "SELECT id, parent_id AS parentId, position FROM trashed_todos WHERE user_id = ? AND batch = ?";
 
 const inAwaitingWindow = "(created_at > ? AND created_at <= ?)";
 
@@ -162,11 +219,17 @@ async function placementsOf(userId: string): Promise<Placed[]> {
 }
 
 async function exists(userId: string, id: number) {
-  return (await primary().prepare("SELECT 1 AS found FROM todos WHERE user_id = ? AND id = ?").bind(userId, id).first()) !== null;
+  return (
+    (await primary()
+      .prepare("SELECT 1 AS found FROM todos WHERE user_id = ? AND id = ?")
+      .bind(userId, id)
+      .first()) !== null
+  );
 }
 
 function assertParent(rows: readonly Placed[], parentId: number | null) {
-  if (parentId !== null && !rows.some((row) => row.id === parentId)) throw invalidPlacement("Parent todo not found");
+  if (parentId !== null && !rows.some((row) => row.id === parentId))
+    throw invalidPlacement("Parent todo not found");
 }
 
 function assertDepth(rows: readonly Placed[], parentId: number | null, height: number) {
@@ -187,9 +250,13 @@ export async function webhookCandidatesOf(userId: string, now: Date) {
     .prepare(webhookCandidatesSql)
     .bind(since, until, userId)
     .all<Placed & { title: string; completedAt: string | null; createdAt: string }>();
-  const { results: comments } = await session.prepare(awaitingCommentsSql).bind(userId, since, until).all<{ todoId: number; body: string }>();
+  const { results: comments } = await session
+    .prepare(awaitingCommentsSql)
+    .bind(userId, since, until)
+    .all<{ todoId: number; body: string }>();
   const bodies = new Map<number, string[]>();
-  for (const { todoId, body } of comments) bodies.set(todoId, [...(bodies.get(todoId) ?? []), body]);
+  for (const { todoId, body } of comments)
+    bodies.set(todoId, [...(bodies.get(todoId) ?? []), body]);
   return outlineOrder(candidates.map((row) => ({ ...row, comments: bodies.get(row.id) ?? [] })));
 }
 
@@ -200,7 +267,13 @@ export async function getTodo(userId: string, id: number) {
 
 export async function createTodo(
   userId: string,
-  input: { title: string; icon?: string | null; parentId?: number | null; index?: number; comment?: string },
+  input: {
+    title: string;
+    icon?: string | null;
+    parentId?: number | null;
+    index?: number;
+    comment?: string;
+  },
   via: Via = "app",
 ): Promise<Todo> {
   const parentId = input.parentId ?? null;
@@ -210,8 +283,16 @@ export async function createTodo(
   assertDepth(rows, parentId, 1);
   const position = clampIndex(input.index, rows.filter((row) => row.parentId === parentId).length);
   const gap = openGap(userId, parentId, position);
-  const insert = db.insert(todos).values({ userId, title: input.title, icon: input.icon ?? null, parentId, position }).returning(insertColumns);
-  const comment = input.comment === undefined ? null : db.insert(todoComments).values({ userId, todoId: sql`last_insert_rowid()`, body: input.comment, via });
+  const insert = db
+    .insert(todos)
+    .values({ userId, title: input.title, icon: input.icon ?? null, parentId, position })
+    .returning(insertColumns);
+  const comment =
+    input.comment === undefined
+      ? null
+      : db
+          .insert(todoComments)
+          .values({ userId, todoId: sql`last_insert_rowid()`, body: input.comment, via });
   const reopen = parentId === null ? null : reopenAbove(userId, parentId, false);
   const [, [created]] =
     comment && reopen
@@ -227,8 +308,18 @@ export async function createTodo(
 export async function updateTodo(userId: string, id: number, changes: TodoChanges) {
   await assertIcon(userId, changes.icon);
   const completedAt =
-    changes.completed === undefined ? undefined : changes.completed ? sql`coalesce(${todos.completedAt}, datetime('now'))` : null;
-  const fields = { title: changes.title, icon: changes.icon, collapsed: changes.collapsed, completedAt, updatedAt: now };
+    changes.completed === undefined
+      ? undefined
+      : changes.completed
+        ? sql`coalesce(${todos.completedAt}, datetime('now'))`
+        : null;
+  const fields = {
+    title: changes.title,
+    icon: changes.icon,
+    collapsed: changes.collapsed,
+    completedAt,
+    updatedAt: now,
+  };
   const update = (placement: { parentId?: number | null; position?: number } = {}) =>
     db
       .update(todos)
@@ -236,9 +327,18 @@ export async function updateTodo(userId: string, id: number, changes: TodoChange
       .where(ownedBy(userId, id))
       .returning(columns);
   const settle = (moved: boolean) =>
-    changes.completed === true ? completeUnder(userId, id) : changes.completed === false || moved ? reopenAbove(userId, id, true) : null;
+    changes.completed === true
+      ? completeUnder(userId, id)
+      : changes.completed === false || moved
+        ? reopenAbove(userId, id, true)
+        : null;
   const result = (row: Todo | undefined, completed: { id: number }[] = []) =>
-    row ? { todo: row, completedUnder: changes.completed === true ? completed.map((todo) => todo.id) : [] } : null;
+    row
+      ? {
+          todo: row,
+          completedUnder: changes.completed === true ? completed.map((todo) => todo.id) : [],
+        }
+      : null;
   const updateInPlace = async () => {
     const after = settle(false);
     if (!after) return result((await update())[0]);
@@ -254,10 +354,18 @@ export async function updateTodo(userId: string, id: number, changes: TodoChange
   const parentId = changes.parentId === undefined ? current.parentId : changes.parentId;
   if (parentId === current.parentId && changes.index === undefined) return updateInPlace();
   assertParent(rows, parentId);
-  if (parentId !== null && isWithin(rows, parentId, id)) throw invalidPlacement("A todo cannot be moved under itself");
+  if (parentId !== null && isWithin(rows, parentId, id))
+    throw invalidPlacement("A todo cannot be moved under itself");
   if (parentId !== current.parentId) assertDepth(rows, parentId, heightOf(rows, id));
-  const position = clampIndex(changes.index, rows.filter((row) => row.parentId === parentId && row.id !== id).length);
-  const placed = [closeGap(userId, current), openGap(userId, parentId, position), update({ parentId, position })] as const;
+  const position = clampIndex(
+    changes.index,
+    rows.filter((row) => row.parentId === parentId && row.id !== id).length,
+  );
+  const placed = [
+    closeGap(userId, current),
+    openGap(userId, parentId, position),
+    update({ parentId, position }),
+  ] as const;
   const after = settle(parentId !== current.parentId);
   if (!after) {
     const [, , [row]] = await db.batch(placed);
@@ -285,7 +393,11 @@ export async function deleteTodo(userId: string, id: number, recursive: boolean)
   return true;
 }
 
-export async function restoreTodo(userId: string, id: number, placement: { parentId?: number | null; index?: number }) {
+export async function restoreTodo(
+  userId: string,
+  id: number,
+  placement: { parentId?: number | null; index?: number },
+) {
   const { results: trashed } = await primary().prepare(trashedSql).bind(userId, id).all<Placed>();
   const root = trashed.find((row) => row.id === id);
   if (!root) return null;
@@ -293,7 +405,10 @@ export async function restoreTodo(userId: string, id: number, placement: { paren
   const rows = await placementsOf(userId);
   assertParent(rows, parentId);
   assertDepth(rows, parentId, heightOf(trashed, id));
-  const position = clampIndex(placement.index ?? root.position, rows.filter((row) => row.parentId === parentId).length);
+  const position = clampIndex(
+    placement.index ?? root.position,
+    rows.filter((row) => row.parentId === parentId).length,
+  );
   const restored = sql`(SELECT id FROM ${trashedTodos} WHERE user_id = ${userId} AND batch = ${id})`;
   await db.batch([
     openGap(userId, parentId, position),
@@ -304,7 +419,15 @@ export async function restoreTodo(userId: string, id: number, placement: { paren
         title, icon, collapsed, completed_at, created_at, updated_at
       FROM ${trashedTodos} WHERE user_id = ${userId} AND batch = ${id}
     `),
-    db.delete(todoEvents).where(and(eq(todoEvents.userId, userId), eq(todoEvents.kind, "deleted"), inArray(todoEvents.todoId, restored))),
+    db
+      .delete(todoEvents)
+      .where(
+        and(
+          eq(todoEvents.userId, userId),
+          eq(todoEvents.kind, "deleted"),
+          inArray(todoEvents.todoId, restored),
+        ),
+      ),
     db.delete(trashedTodos).where(and(eq(trashedTodos.userId, userId), eq(trashedTodos.batch, id))),
     reopenAbove(userId, id, true),
   ]);
@@ -323,10 +446,28 @@ type TimelineRow = {
 
 export type TimelineItem =
   | { type: "event"; kind: "created" | "completed" | "reopened"; at: string }
-  | { type: "comment"; id: number; body: string; via: Via; at: string; editedAt: string | null; images: CommentImage[] };
+  | {
+      type: "comment";
+      id: number;
+      body: string;
+      via: Via;
+      at: string;
+      editedAt: string | null;
+      images: CommentImage[];
+    };
 
-function presentComment(row: { id: number; body: string; via: Via; at: string; editedAt: string | null }, images: readonly string[]) {
-  return { id: row.id, body: row.body, via: row.via, at: inUtc(row.at), editedAt: row.editedAt && inUtc(row.editedAt), images: images.map(presentCommentImage) };
+function presentComment(
+  row: { id: number; body: string; via: Via; at: string; editedAt: string | null },
+  images: readonly string[],
+) {
+  return {
+    id: row.id,
+    body: row.body,
+    via: row.via,
+    at: inUtc(row.at),
+    editedAt: row.editedAt && inUtc(row.editedAt),
+    images: images.map(presentCommentImage),
+  };
 }
 
 export async function timelineOf(userId: string, id: number): Promise<TimelineItem[] | null> {
@@ -337,13 +478,17 @@ export async function timelineOf(userId: string, id: number): Promise<TimelineIt
   ]);
   if (results.length === 0) return null;
   const imagesOf = new Map<number, string[]>();
-  for (const image of images) imagesOf.set(image.commentId, [...(imagesOf.get(image.commentId) ?? []), image.id]);
+  for (const image of images)
+    imagesOf.set(image.commentId, [...(imagesOf.get(image.commentId) ?? []), image.id]);
   return results.map((row) =>
     row.type === "event"
       ? { type: "event", kind: row.kind!, at: inUtc(row.at) }
       : {
           type: "comment",
-          ...presentComment({ id: row.id!, body: row.body!, via: row.via!, at: row.at, editedAt: row.editedAt }, imagesOf.get(row.id!) ?? []),
+          ...presentComment(
+            { id: row.id!, body: row.body!, via: row.via!, at: row.at, editedAt: row.editedAt },
+            imagesOf.get(row.id!) ?? [],
+          ),
         },
   );
 }
@@ -363,18 +508,33 @@ function imageNotFound() {
 async function attachableCount(userId: string, images: readonly string[]) {
   const placeholders = images.map(() => "?").join(", ");
   const row = await primary()
-    .prepare(`SELECT count(*) AS count FROM comment_images WHERE user_id = ? AND comment_id IS NULL AND id IN (${placeholders})`)
+    .prepare(
+      `SELECT count(*) AS count FROM comment_images WHERE user_id = ? AND comment_id IS NULL AND id IN (${placeholders})`,
+    )
     .bind(userId, ...images)
     .first<{ count: number }>();
   return row?.count ?? 0;
 }
 
 function attachToLastComment(userId: string, images: readonly string[]) {
-  const position = sql.join([sql`CASE`, ...images.map((id, index) => sql`WHEN ${commentImages.id} = ${id} THEN ${index}`), sql`END`], sql` `);
+  const position = sql.join(
+    [
+      sql`CASE`,
+      ...images.map((id, index) => sql`WHEN ${commentImages.id} = ${id} THEN ${index}`),
+      sql`END`,
+    ],
+    sql` `,
+  );
   return db
     .update(commentImages)
     .set({ commentId: sql`last_insert_rowid()`, position })
-    .where(and(eq(commentImages.userId, userId), isNull(commentImages.commentId), inArray(commentImages.id, [...images])))
+    .where(
+      and(
+        eq(commentImages.userId, userId),
+        isNull(commentImages.commentId),
+        inArray(commentImages.id, [...images]),
+      ),
+    )
     .returning({ id: commentImages.id });
 }
 
@@ -386,9 +546,18 @@ async function imagesOfComment(userId: string, id: number) {
   return results.map((row) => row.id);
 }
 
-export async function addComment(userId: string, todoId: number, body: string, via: Via, images: readonly string[] = []) {
+export async function addComment(
+  userId: string,
+  todoId: number,
+  body: string,
+  via: Via,
+  images: readonly string[] = [],
+) {
   if (!(await exists(userId, todoId))) return null;
-  const insert = db.insert(todoComments).values({ userId, todoId, body, via }).returning(commentColumns);
+  const insert = db
+    .insert(todoComments)
+    .values({ userId, todoId, body, via })
+    .returning(commentColumns);
   if (images.length === 0) {
     const [comment] = await insert;
     return presentComment(comment, []);
@@ -397,8 +566,13 @@ export async function addComment(userId: string, todoId: number, body: string, v
   const [[comment], attached] = await db.batch([insert, attachToLastComment(userId, images)]);
   if (attached.length !== images.length) {
     await db.batch([
-      db.update(commentImages).set({ commentId: null, position: 0 }).where(and(eq(commentImages.userId, userId), eq(commentImages.commentId, comment.id))),
-      db.delete(todoComments).where(and(eq(todoComments.userId, userId), eq(todoComments.id, comment.id))),
+      db
+        .update(commentImages)
+        .set({ commentId: null, position: 0 })
+        .where(and(eq(commentImages.userId, userId), eq(commentImages.commentId, comment.id))),
+      db
+        .delete(todoComments)
+        .where(and(eq(todoComments.userId, userId), eq(todoComments.id, comment.id))),
     ]);
     throw imageNotFound();
   }
@@ -409,16 +583,23 @@ function onListedTodo(userId: string, id: number) {
   return and(
     eq(todoComments.id, id),
     eq(todoComments.userId, userId),
-    inArray(todoComments.todoId, db.select({ id: todos.id }).from(todos).where(eq(todos.userId, userId))),
+    inArray(
+      todoComments.todoId,
+      db.select({ id: todos.id }).from(todos).where(eq(todos.userId, userId)),
+    ),
   );
 }
 
 export async function editComment(userId: string, id: number, body: string) {
   const images = await imagesOfComment(userId, id);
-  if (body === "" && images.length === 0) throw rejected(400, "empty_comment", "Comment must not be empty");
+  if (body === "" && images.length === 0)
+    throw rejected(400, "empty_comment", "Comment must not be empty");
   const [comment] = await db
     .update(todoComments)
-    .set({ body, editedAt: sql`CASE WHEN ${todoComments.body} = ${body} THEN ${todoComments.editedAt} ELSE strftime('%Y-%m-%d %H:%M:%f', 'now') END` })
+    .set({
+      body,
+      editedAt: sql`CASE WHEN ${todoComments.body} = ${body} THEN ${todoComments.editedAt} ELSE strftime('%Y-%m-%d %H:%M:%f', 'now') END`,
+    })
     .where(onListedTodo(userId, id))
     .returning(commentColumns);
   return comment ? presentComment(comment, images) : null;
@@ -426,7 +607,9 @@ export async function editComment(userId: string, id: number, body: string) {
 
 async function forgetStoredImages(rows: readonly { id: string }[], what: string) {
   if (rows.length === 0) return;
-  await deleteStoredCommentImages(rows.map((row) => row.id)).catch((error) => console.error(`Could not delete the images of ${what}`, error));
+  await deleteStoredCommentImages(rows.map((row) => row.id)).catch((error) =>
+    console.error(`Could not delete the images of ${what}`, error),
+  );
 }
 
 export async function deleteComment(userId: string, id: number) {
@@ -451,7 +634,10 @@ export async function searchComments(userId: string, query: string) {
   const text = query.trim();
   if (text === "" || text.length > MAX_COMMENT_LENGTH) return [];
   const pattern = `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-  const { results } = await primary().prepare(searchSql).bind(userId, pattern).all<{ id: number; comment: string }>();
+  const { results } = await primary()
+    .prepare(searchSql)
+    .bind(userId, pattern)
+    .all<{ id: number; comment: string }>();
   return results.map(({ id, comment }) => ({ id, comment }));
 }
 
@@ -467,7 +653,10 @@ async function purgeCompletedTodosOf(userId: string, cutoff: string) {
   const ranked = db
     .select({
       id: todos.id,
-      position: sql<number>`row_number() OVER (PARTITION BY ${todos.parentId} ORDER BY ${todos.position}, ${todos.id}) - 1`.as("ranked_position"),
+      position:
+        sql<number>`row_number() OVER (PARTITION BY ${todos.parentId} ORDER BY ${todos.position}, ${todos.id}) - 1`.as(
+          "ranked_position",
+        ),
     })
     .from(todos)
     .where(eq(todos.userId, userId))
@@ -500,10 +689,16 @@ async function purgeCompletedTodosOf(userId: string, cutoff: string) {
       .where(and(eq(todos.id, ranked.id), ne(todos.position, ranked.position))),
     db
       .delete(commentImages)
-      .where(and(eq(commentImages.userId, userId), inArray(commentImages.commentId, expiredComments)))
+      .where(
+        and(eq(commentImages.userId, userId), inArray(commentImages.commentId, expiredComments)),
+      )
       .returning({ id: commentImages.id }),
-    db.delete(todoComments).where(and(eq(todoComments.userId, userId), inArray(todoComments.todoId, expired))),
-    db.delete(trashedTodos).where(and(eq(trashedTodos.userId, userId), lte(trashedTodos.trashedAt, cutoff))),
+    db
+      .delete(todoComments)
+      .where(and(eq(todoComments.userId, userId), inArray(todoComments.todoId, expired))),
+    db
+      .delete(trashedTodos)
+      .where(and(eq(trashedTodos.userId, userId), lte(trashedTodos.trashedAt, cutoff))),
   ]);
   await forgetStoredImages(images, "comments on todos deleted for good");
 }
@@ -513,7 +708,14 @@ export async function purgeCompletedTodos(now: Date) {
   const { results: members } = await primary()
     .prepare("SELECT user_id AS userId FROM todos UNION SELECT user_id FROM trashed_todos")
     .all<{ userId: string }>();
-  const results = await Promise.allSettled(members.map(({ userId }) => purgeCompletedTodosOf(userId, cutoff)));
-  const failures = results.flatMap((result) => (result.status === "rejected" ? [String(result.reason)] : []));
-  if (failures.length > 0) throw new Error(`Cleanup failed for ${failures.length} of ${members.length} members: ${failures.join(", ")}`);
+  const results = await Promise.allSettled(
+    members.map(({ userId }) => purgeCompletedTodosOf(userId, cutoff)),
+  );
+  const failures = results.flatMap((result) =>
+    result.status === "rejected" ? [String(result.reason)] : [],
+  );
+  if (failures.length > 0)
+    throw new Error(
+      `Cleanup failed for ${failures.length} of ${members.length} members: ${failures.join(", ")}`,
+    );
 }

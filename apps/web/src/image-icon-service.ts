@@ -20,7 +20,10 @@ function present(row: Row): ImageIcon {
 function tooMany() {
   const status = 409;
   return new HTTPException(status, {
-    res: Response.json({ error: "too_many_icons", message: `You can add up to ${MAX_IMAGE_ICONS} images` }, { status }),
+    res: Response.json(
+      { error: "too_many_icons", message: `You can add up to ${MAX_IMAGE_ICONS} images` },
+      { status },
+    ),
   });
 }
 
@@ -33,11 +36,23 @@ export async function listImageIcons(userId: string) {
 }
 
 export async function hasImageIcon(userId: string, id: string) {
-  return (await primary().prepare("SELECT 1 FROM custom_icons WHERE user_id = ? AND id = ?").bind(userId, id).first()) !== null;
+  return (
+    (await primary()
+      .prepare("SELECT 1 FROM custom_icons WHERE user_id = ? AND id = ?")
+      .bind(userId, id)
+      .first()) !== null
+  );
 }
 
 async function countOf(userId: string) {
-  return (await primary().prepare("SELECT count(*) AS count FROM custom_icons WHERE user_id = ?").bind(userId).first<{ count: number }>())?.count ?? 0;
+  return (
+    (
+      await primary()
+        .prepare("SELECT count(*) AS count FROM custom_icons WHERE user_id = ?")
+        .bind(userId)
+        .first<{ count: number }>()
+    )?.count ?? 0
+  );
 }
 
 export async function addImageIcon(userId: string, name: string, image: Uint8Array) {
@@ -46,7 +61,10 @@ export async function addImageIcon(userId: string, name: string, image: Uint8Arr
   if ((await countOf(userId)) >= MAX_IMAGE_ICONS) throw tooMany();
   const id = crypto.randomUUID();
   await storage.put(objectKey(id), image, { httpMetadata: { contentType } });
-  const discard = () => storage.delete(objectKey(id)).catch((cleanup) => console.error("Could not delete an icon that was never saved", cleanup));
+  const discard = () =>
+    storage
+      .delete(objectKey(id))
+      .catch((cleanup) => console.error("Could not delete an icon that was never saved", cleanup));
   let changes: number;
   try {
     const inserted = await bindings.DB.prepare(
@@ -67,7 +85,9 @@ export async function addImageIcon(userId: string, name: string, image: Uint8Arr
 }
 
 export async function renameImageIcon(userId: string, id: string, name: string) {
-  const row = await bindings.DB.prepare("UPDATE custom_icons SET name = ? WHERE user_id = ? AND id = ? RETURNING id, name")
+  const row = await bindings.DB.prepare(
+    "UPDATE custom_icons SET name = ? WHERE user_id = ? AND id = ? RETURNING id, name",
+  )
     .bind(name, userId, id)
     .first<Row>();
   return row ? present(row) : null;
@@ -76,12 +96,22 @@ export async function renameImageIcon(userId: string, id: string, name: string) 
 export async function deleteImageIcon(userId: string, id: string) {
   const icon = imageIcon(id);
   const [deleted] = await bindings.DB.batch([
-    bindings.DB.prepare("DELETE FROM custom_icons WHERE user_id = ? AND id = ? RETURNING id").bind(userId, id),
-    bindings.DB.prepare("UPDATE todos SET icon = NULL, updated_at = datetime('now') WHERE user_id = ? AND icon = ?").bind(userId, icon),
-    bindings.DB.prepare("UPDATE trashed_todos SET icon = NULL WHERE user_id = ? AND icon = ?").bind(userId, icon),
+    bindings.DB.prepare("DELETE FROM custom_icons WHERE user_id = ? AND id = ? RETURNING id").bind(
+      userId,
+      id,
+    ),
+    bindings.DB.prepare(
+      "UPDATE todos SET icon = NULL, updated_at = datetime('now') WHERE user_id = ? AND icon = ?",
+    ).bind(userId, icon),
+    bindings.DB.prepare("UPDATE trashed_todos SET icon = NULL WHERE user_id = ? AND icon = ?").bind(
+      userId,
+      icon,
+    ),
   ]);
   if (deleted.results.length === 0) return false;
-  await storage.delete(objectKey(id)).catch((error) => console.error("Could not delete the image of a deleted icon", error));
+  await storage
+    .delete(objectKey(id))
+    .catch((error) => console.error("Could not delete the image of a deleted icon", error));
   return true;
 }
 

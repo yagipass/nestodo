@@ -10,7 +10,9 @@ function directive(name: string) {
 }
 
 function inlineScripts(html: string) {
-  return [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(([, body]) => body);
+  return [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
+    ([, body]) => body,
+  );
 }
 
 describe("CONTENT_SECURITY_POLICY", () => {
@@ -19,7 +21,9 @@ describe("CONTENT_SECURITY_POLICY", () => {
 
     expect(scripts.length).toBeGreaterThan(0);
     for (const script of scripts) {
-      expect(directive("script-src")).toContain(`'sha256-${createHash("sha256").update(script).digest("base64")}'`);
+      expect(directive("script-src")).toContain(
+        `'sha256-${createHash("sha256").update(script).digest("base64")}'`,
+      );
     }
   });
 

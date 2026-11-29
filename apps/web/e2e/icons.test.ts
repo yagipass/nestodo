@@ -46,7 +46,10 @@ describe("the member's images", () => {
     expect((await other.image(cat.url)).status).toBe(404);
     expect((await other.renameImage(cat.id, "mine")).status).toBe(404);
     expect((await other.deleteImage(cat.id)).status).toBe(404);
-    const refused = await other.request("/api/v1/todos", { method: "POST", body: { title: "vet", icon: `image:${cat.id}` } });
+    const refused = await other.request("/api/v1/todos", {
+      method: "POST",
+      body: { title: "vet", icon: `image:${cat.id}` },
+    });
     expect(refused.status).toBe(400);
     expect(await json(refused)).toEqual({ error: "invalid_icon", message: "Icon not found" });
     expect(await owner.images()).toEqual([cat]);
@@ -79,7 +82,10 @@ describe("the member's images", () => {
 
     const res = await member.addImage("one more");
     expect(res.status).toBe(409);
-    expect(await json(res)).toEqual({ error: "too_many_icons", message: `You can add up to ${MAX_IMAGE_ICONS} images` });
+    expect(await json(res)).toEqual({
+      error: "too_many_icons",
+      message: `You can add up to ${MAX_IMAGE_ICONS} images`,
+    });
     expect(await member.images()).toHaveLength(MAX_IMAGE_ICONS);
   });
 
@@ -91,7 +97,9 @@ describe("the member's images", () => {
     const res = await member.renameImage(cat.id, " ミケ ");
     expect(res.status).toBe(200);
     expect((await json<{ icon: unknown }>(res)).icon).toEqual({ ...cat, name: "ミケ" });
-    expect((await member.todos()).find((candidate) => candidate.id === todo.id)?.icon).toBe(`image:${cat.id}`);
+    expect((await member.todos()).find((candidate) => candidate.id === todo.id)?.icon).toBe(
+      `image:${cat.id}`,
+    );
     expect((await member.renameImage(cat.id, "")).status).toBe(400);
   });
 });
@@ -126,7 +134,9 @@ describe("todos showing an image", () => {
     const kept = await member.createTodo("vet", { icon: `image:${cat.id}` });
     const trashed = await member.createTodo("food", { icon: `image:${cat.id}` });
     const emoji = await member.createTodo("groceries", { icon: "🛒" });
-    expect((await member.request(`/api/v1/todos/${trashed.id}`, { method: "DELETE" })).status).toBe(204);
+    expect((await member.request(`/api/v1/todos/${trashed.id}`, { method: "DELETE" })).status).toBe(
+      204,
+    );
 
     expect((await member.deleteImage(cat.id)).status).toBe(204);
 

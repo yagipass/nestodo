@@ -26,7 +26,11 @@ const parser = new MarkdownIt("commonmark", { html: false }).enable("strikethrou
 parser.validateLink = opens;
 
 function linkTo(href: string, label: Inline[]): Inline {
-  return { type: "link", href, children: label.length > 0 ? label : [{ type: "text", text: href }] };
+  return {
+    type: "link",
+    href,
+    children: label.length > 0 ? label : [{ type: "text", text: href }],
+  };
 }
 
 function withBareLinks(nodes: readonly Inline[]): Inline[] {
@@ -75,7 +79,10 @@ function inlines(tokens: readonly Token[]): Inline[] {
         case "strong_open":
         case "em_open":
         case "s_open":
-          add({ type: STYLES[token.type], children: until(token.type.replace("_open", "_close"), linked) });
+          add({
+            type: STYLES[token.type],
+            children: until(token.type.replace("_open", "_close"), linked),
+          });
           break;
         case "link_open": {
           const href = String(token.attrGet("href"));
@@ -136,7 +143,11 @@ export function markdown(source: string): Block[] {
             items.push(until("list_item_close"));
           }
           at += 1;
-          out.push({ type: "list", start: token.type === "ordered_list_open" ? Number(token.attrGet("start") ?? 1) : null, items });
+          out.push({
+            type: "list",
+            start: token.type === "ordered_list_open" ? Number(token.attrGet("start") ?? 1) : null,
+            items,
+          });
           break;
         }
         case "hr":

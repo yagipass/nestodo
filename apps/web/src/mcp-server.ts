@@ -1,4 +1,8 @@
-import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
+import {
+  registerAppResource,
+  registerAppTool,
+  RESOURCE_MIME_TYPE,
+} from "@modelcontextprotocol/ext-apps/server";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { HTTPException } from "hono/http-exception";
 import statsApp from "virtual:stats-app";
@@ -15,7 +19,8 @@ const notFound = { error: "not_found", message: "Todo not found" };
 
 const STATS_APP_URI = "ui://nestodo/stats.html";
 
-const COMMENT_FORMAT = "shown as Markdown with every line break kept. Tables, images and HTML are shown as written, so use a list in place of a table";
+const COMMENT_FORMAT =
+  "shown as Markdown with every line break kept. Tables, images and HTML are shown as written, so use a list in place of a table";
 
 const ICON_FORMAT =
   "One emoji shown before the title, such as 🛒, or image:<id> for one of the member's own images that list_icons shows, rather than putting it in the title";
@@ -23,7 +28,11 @@ const ICON_FORMAT =
 const id = z.number().int().positive().describe("The todo's id, as list_todos shows it");
 
 function withUtcTimes<T extends { completedAt: string | null; createdAt: string }>(todo: T): T {
-  return { ...todo, completedAt: todo.completedAt && inUtc(todo.completedAt), createdAt: inUtc(todo.createdAt) };
+  return {
+    ...todo,
+    completedAt: todo.completedAt && inUtc(todo.completedAt),
+    createdAt: inUtc(todo.createdAt),
+  };
 }
 
 function withImageCount<T extends { images: readonly unknown[] }>({ images, ...comment }: T) {
@@ -68,7 +77,8 @@ export function nestodoMcpServer(userId: string) {
         "List the images the member added as todo icons, in the order they were added, with the name the member gave each. To show one before a todo's title, pass image:<id> as the icon of add_todo or update_todo. Images can only be added, renamed or deleted in the apps.",
       annotations: { readOnlyHint: true },
     },
-    async () => reply({ icons: (await listImageIcons(userId)).map(({ id, name }) => ({ id, name })) }),
+    async () =>
+      reply({ icons: (await listImageIcons(userId)).map(({ id, name }) => ({ id, name })) }),
   );
 
   server.registerTool(
@@ -100,11 +110,16 @@ export function nestodoMcpServer(userId: string) {
         parentId: createTodoBody.shape.parentId.describe(
           `Id of the todo to nest it under, so that it is at most ${MAX_DEPTH} levels deep, or omit it for the top level`,
         ),
-        index: createTodoBody.shape.index.describe("Position among the todos beside it, from 0, or omit it to add the todo last"),
+        index: createTodoBody.shape.index.describe(
+          "Position among the todos beside it, from 0, or omit it to add the todo last",
+        ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async (input) => refusingRejections(async () => reply({ todo: withUtcTimes(await createTodo(userId, input, "mcp")) })),
+    async (input) =>
+      refusingRejections(async () =>
+        reply({ todo: withUtcTimes(await createTodo(userId, input, "mcp")) }),
+      ),
   );
 
   server.registerTool(
@@ -120,7 +135,9 @@ export function nestodoMcpServer(userId: string) {
         completed: patchTodoBody.shape.completed.describe(
           "true to complete it and every open todo under it, false to reopen it and the completed todos above it",
         ),
-        collapsed: patchTodoBody.shape.collapsed.describe("true to hide the todos under it in the outline"),
+        collapsed: patchTodoBody.shape.collapsed.describe(
+          "true to hide the todos under it in the outline",
+        ),
         parentId: patchTodoBody.shape.parentId.describe(
           `Id of the todo to move it under, so that it and the todos under it are at most ${MAX_DEPTH} levels deep, or null to move it to the top level`,
         ),
@@ -135,7 +152,9 @@ export function nestodoMcpServer(userId: string) {
         const updated = await updateTodo(userId, id, changes);
         if (!updated) return refuse(notFound);
         const todo = withUtcTimes(updated.todo);
-        return reply(changes.completed === true ? { todo, completedUnder: updated.completedUnder } : { todo });
+        return reply(
+          changes.completed === true ? { todo, completedUnder: updated.completedUnder } : { todo },
+        );
       }),
   );
 
@@ -150,7 +169,11 @@ export function nestodoMcpServer(userId: string) {
     },
     async ({ id }) => {
       const items = await timelineOf(userId, id);
-      return items ? reply({ items: items.map((item) => (item.type === "comment" ? withImageCount(item) : item)) }) : refuse(notFound);
+      return items
+        ? reply({
+            items: items.map((item) => (item.type === "comment" ? withImageCount(item) : item)),
+          })
+        : refuse(notFound);
     },
   );
 
@@ -162,7 +185,9 @@ export function nestodoMcpServer(userId: string) {
         "Add a comment to the end of a todo's work log, such as what was done, what was found or a summary of a link. The member sees it marked as added through MCP.",
       inputSchema: z.object({
         id,
-        body: commentBody.describe(`The comment, up to ${MAX_COMMENT_LENGTH} characters, ${COMMENT_FORMAT}`),
+        body: commentBody.describe(
+          `The comment, up to ${MAX_COMMENT_LENGTH} characters, ${COMMENT_FORMAT}`,
+        ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
@@ -183,12 +208,15 @@ export function nestodoMcpServer(userId: string) {
         timeZone: z
           .string()
           .refine(isTimeZone, "Not an IANA time zone")
-          .describe("The user's IANA time zone, such as Asia/Tokyo, which the assistant's requests do not carry"),
+          .describe(
+            "The user's IANA time zone, such as Asia/Tokyo, which the assistant's requests do not carry",
+          ),
       }),
       annotations: { readOnlyHint: true },
       _meta: { ui: { resourceUri: STATS_APP_URI } },
     },
-    async ({ timeZone }) => reply({ timeZone, days: await activityOf(userId, timeZone, new Date()) }),
+    async ({ timeZone }) =>
+      reply({ timeZone, days: await activityOf(userId, timeZone, new Date()) }),
   );
 
   registerAppResource(server, "Stats", STATS_APP_URI, {}, () => ({

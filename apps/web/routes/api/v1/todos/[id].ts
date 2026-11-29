@@ -11,13 +11,19 @@ export const GET = defineHandler.withValidator({ params: todoIdParams })(async (
   return todo ? c.json({ todo }) : c.json(notFound, 404);
 });
 
-export const PATCH = defineHandler.withValidator({ params: todoIdParams, body: patchTodoBody })(async (c, { params, body }) => {
-  const user = requireUser(c);
-  const updated = await updateTodo(user.email, params.id, body);
-  return updated ? c.json({ todo: updated.todo }) : c.json(notFound, 404);
-});
+export const PATCH = defineHandler.withValidator({ params: todoIdParams, body: patchTodoBody })(
+  async (c, { params, body }) => {
+    const user = requireUser(c);
+    const updated = await updateTodo(user.email, params.id, body);
+    return updated ? c.json({ todo: updated.todo }) : c.json(notFound, 404);
+  },
+);
 
-export const DELETE = defineHandler.withValidator({ params: todoIdParams, query: deleteTodoQuery })(async (c, { params, query }) => {
-  const user = requireUser(c);
-  return (await deleteTodo(user.email, params.id, query.recursive)) ? c.body(null, 204) : c.json(notFound, 404);
-});
+export const DELETE = defineHandler.withValidator({ params: todoIdParams, query: deleteTodoQuery })(
+  async (c, { params, query }) => {
+    const user = requireUser(c);
+    return (await deleteTodo(user.email, params.id, query.recursive))
+      ? c.body(null, 204)
+      : c.json(notFound, 404);
+  },
+);

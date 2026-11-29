@@ -1,10 +1,21 @@
 import type { CommentImage } from "./comment-images";
 
-export type Comment = { id: number; body: string; via: "app" | "mcp"; at: string; editedAt: string | null; images: CommentImage[] };
+export type Comment = {
+  id: number;
+  body: string;
+  via: "app" | "mcp";
+  at: string;
+  editedAt: string | null;
+  images: CommentImage[];
+};
 
-export type TimelineItem = { type: "event"; kind: "created" | "completed" | "reopened"; at: string } | ({ type: "comment" } & Comment);
+export type TimelineItem =
+  | { type: "event"; kind: "created" | "completed" | "reopened"; at: string }
+  | ({ type: "comment" } & Comment);
 
-export type Entry = TimelineItem | { type: "pending"; key: string; body: string; at: string; images: readonly string[] };
+export type Entry =
+  | TimelineItem
+  | { type: "pending"; key: string; body: string; at: string; images: readonly string[] };
 
 export type Attachment = { key: string; preview: string; image: CommentImage | null };
 
@@ -13,7 +24,12 @@ export type Day = { label: string; entries: { entry: Entry; time: string }[] };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function dayKey(date: Date, timeZone?: string) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
 }
 
 function dayLabel(date: Date, now: Date, timeZone?: string) {
@@ -21,11 +37,21 @@ function dayLabel(date: Date, now: Date, timeZone?: string) {
   if (key === dayKey(now, timeZone)) return "Today";
   if (key === dayKey(new Date(now.getTime() - DAY_MS), timeZone)) return "Yesterday";
   const sameYear = key.slice(0, 4) === dayKey(now, timeZone).slice(0, 4);
-  return new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric", year: sameYear ? undefined : "numeric" }).format(date);
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    year: sameYear ? undefined : "numeric",
+  }).format(date);
 }
 
 export function clockTime(date: Date, timeZone?: string) {
-  return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
 }
 
 export function byDay(entries: readonly Entry[], now: Date, timeZone?: string): Day[] {

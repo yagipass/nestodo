@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
-import { activityWindow, dailyActivity, DAYS, heatLevel, isTimeZone, summarize, ticks, utcOffsetMinutes, type Day } from "./stats";
+import {
+  activityWindow,
+  dailyActivity,
+  DAYS,
+  heatLevel,
+  isTimeZone,
+  summarize,
+  ticks,
+  utcOffsetMinutes,
+  type Day,
+} from "./stats";
 
 function counts(date: string, created = 0, completed = 0, reopened = 0, deleted = 0) {
   return { date, created, completed, reopened, deleted };
@@ -82,11 +92,20 @@ describe("summarize", () => {
   }));
 
   it("compares the chosen period with the one right before it", () => {
-    expect(summarize(days, 7)).toMatchObject({ completed: 14, completedBefore: 7, added: 7, addedBefore: 7 });
+    expect(summarize(days, 7)).toMatchObject({
+      completed: 14,
+      completedBefore: 7,
+      added: 7,
+      addedBefore: 7,
+    });
   });
 
   it("reports how the open count moved since the day before the period began", () => {
-    expect(summarize(days, 30)).toMatchObject({ open: DAYS - 1, openBefore: DAYS - 31, since: `day-${DAYS - 30}` });
+    expect(summarize(days, 30)).toMatchObject({
+      open: DAYS - 1,
+      openBefore: DAYS - 31,
+      since: `day-${DAYS - 30}`,
+    });
   });
 });
 

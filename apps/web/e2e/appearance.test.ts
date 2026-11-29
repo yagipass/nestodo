@@ -14,8 +14,12 @@ describe("the appearance chosen in Settings", () => {
     const client = await signedInUser();
 
     for (const path of PAGES) {
-      expect(await htmlTag(client, path, "appearance=dark"), path).toContain('data-appearance="dark"');
-      expect(await htmlTag(client, path, "appearance=light"), path).toContain('data-appearance="light"');
+      expect(await htmlTag(client, path, "appearance=dark"), path).toContain(
+        'data-appearance="dark"',
+      );
+      expect(await htmlTag(client, path, "appearance=light"), path).toContain(
+        'data-appearance="light"',
+      );
     }
   });
 
@@ -24,7 +28,9 @@ describe("the appearance chosen in Settings", () => {
 
     for (const path of PAGES) {
       expect(await htmlTag(client, path), path).not.toContain("data-appearance");
-      expect(await htmlTag(client, path, "appearance=sepia"), path).not.toContain("data-appearance");
+      expect(await htmlTag(client, path, "appearance=sepia"), path).not.toContain(
+        "data-appearance",
+      );
     }
   });
 

@@ -28,7 +28,9 @@ describe("the stats page", () => {
     await client.createTodo("plan the week");
     await client.createTodo("plan the month");
 
-    const levels = [...(await statsHtml(client)).matchAll(/class="cell" data-level="(\d)" style=/g)].map((match) => match[1]);
+    const levels = [
+      ...(await statsHtml(client)).matchAll(/class="cell" data-level="(\d)" style=/g),
+    ].map((match) => match[1]);
     expect(levels).toHaveLength(182);
     expect(levels.at(-1)).toBe("4");
   });
@@ -113,7 +115,9 @@ describe("the stats page", () => {
 
     const html = await (await client.request("/stats?tz=UTC")).text();
     const heights = (kind: string) =>
-      [...html.matchAll(new RegExp(`class="bar ${kind}" style="height:([\\d.]+)%"`, "g"))].map((match) => Number(match[1]));
+      [...html.matchAll(new RegExp(`class="bar ${kind}" style="height:([\\d.]+)%"`, "g"))].map(
+        (match) => Number(match[1]),
+      );
     expect(heights("added")).toHaveLength(30);
     expect(heights("added").at(-1)).toBe(100);
     expect(heights("completed").at(-1)).toBe(50);

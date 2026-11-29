@@ -103,7 +103,8 @@ describe("UndoHistory", () => {
     outline = type.title(nested.outline, "t1", "milk!!!");
 
     const titles: string[] = [];
-    for (let change = history.undo(outline); change; change = history.undo(change.outline)) titles.push(change.outline.t1.title);
+    for (let change = history.undo(outline); change; change = history.undo(change.outline))
+      titles.push(change.outline.t1.title);
     expect(titles).toEqual(["milk!!", "milk!!", "milk!", "milk"]);
   });
 
@@ -138,7 +139,11 @@ describe("UndoHistory", () => {
 
   it("puts the cursor back where an emoji was typed in front of another emoji, not after the one left, so the next keystroke lands where the undone one was", () => {
     const history = new UndoHistory(() => 0);
-    const thumbsUp = typing(history).title(fromTodos([todo(1, "😀 Dentist")]), "t1", "👍😀 Dentist");
+    const thumbsUp = typing(history).title(
+      fromTodos([todo(1, "😀 Dentist")]),
+      "t1",
+      "👍😀 Dentist",
+    );
 
     expect(history.undo(thumbsUp)!.focus).toEqual({ key: "t1", pos: 0 });
   });
@@ -154,7 +159,9 @@ describe("UndoHistory", () => {
     const history = new UndoHistory();
     const added = split(start, "t2", 4, "n1", shown(start));
     history.record(start, added);
-    const reloaded = fromTodos([todo(1, "milk"), todo(2, "eggs"), todo(3, "")], (id) => (id === 3 ? "n1" : `t${id}`));
+    const reloaded = fromTodos([todo(1, "milk"), todo(2, "eggs"), todo(3, "")], (id) =>
+      id === 3 ? "n1" : `t${id}`,
+    );
 
     expect(history.undo(reloaded)?.outline).toEqual(start);
   });

@@ -25,10 +25,16 @@
   --heat-2: light-dark(#ae99ee, #5e4da6);
   --heat-3: light-dark(#7c61d2, #8f79e0);
   --heat-4: light-dark(#4a3a8c, #cdbdff);
-  --sheet-shadow: 0 1px 2px light-dark(rgb(42 33 80 / 6%), transparent), 0 12px 32px light-dark(rgb(42 33 80 / 7%), transparent);
-  --menu-shadow: 0 12px 32px light-dark(rgb(42 33 80 / 14%), transparent), 0 1px 2px light-dark(rgb(42 33 80 / 8%), transparent),
+  --sheet-shadow:
+    0 1px 2px light-dark(rgb(42 33 80 / 6%), transparent),
+    0 12px 32px light-dark(rgb(42 33 80 / 7%), transparent);
+  --menu-shadow:
+    0 12px 32px light-dark(rgb(42 33 80 / 14%), transparent),
+    0 1px 2px light-dark(rgb(42 33 80 / 8%), transparent),
     0 16px 40px light-dark(transparent, rgb(0 0 0 / 45%));
-  --dialog-shadow: 0 24px 56px light-dark(rgb(42 33 80 / 24%), rgb(0 0 0 / 50%)), 0 1px 2px light-dark(rgb(42 33 80 / 8%), transparent);
+  --dialog-shadow:
+    0 24px 56px light-dark(rgb(42 33 80 / 24%), rgb(0 0 0 / 50%)),
+    0 1px 2px light-dark(rgb(42 33 80 / 8%), transparent);
   --header-height: 64px;
   font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
   accent-color: var(--accent);

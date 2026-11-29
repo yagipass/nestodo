@@ -34,7 +34,9 @@ const SHAPES = {
       <circle cx="12" cy="16.4" r=".6" fill="currentColor" />
     </>
   ),
-  signOut: <path d="M10 4H7.5A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20H10M15 8l4 4-4 4M19 12h-9" />,
+  signOut: (
+    <path d="M10 4H7.5A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20H10M15 8l4 4-4 4M19 12h-9" />
+  ),
   expand: <path d="M9.5 6.5 15 12l-5.5 5.5" />,
   back: <path d="M14.5 6.5 9 12l5.5 5.5" />,
   up: <path d="M6.5 14.5 12 9l5.5 5.5" />,
@@ -52,7 +54,9 @@ const SHAPES = {
       <circle cx="13.2" cy="10" r=".7" fill="currentColor" />
     </>
   ),
-  comment: <path d="M8 17.5h8.5A3.5 3.5 0 0 0 20 14V8a3.5 3.5 0 0 0-3.5-3.5h-9A3.5 3.5 0 0 0 4 8v12.5z" />,
+  comment: (
+    <path d="M8 17.5h8.5A3.5 3.5 0 0 0 20 14V8a3.5 3.5 0 0 0-3.5-3.5h-9A3.5 3.5 0 0 0 4 8v12.5z" />
+  ),
   image: (
     <>
       <rect x="3.5" y="4.5" width="17" height="15" rx="4" />
@@ -75,7 +79,15 @@ const SHAPES = {
 
 export type IconName = keyof typeof SHAPES;
 
-export function Icon({ name, size, strokeWidth = 2 }: { name: IconName; size: number; strokeWidth?: number }) {
+export function Icon({
+  name,
+  size,
+  strokeWidth = 2,
+}: {
+  name: IconName;
+  size: number;
+  strokeWidth?: number;
+}) {
   return (
     <svg
       width={size}

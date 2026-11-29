@@ -10,7 +10,10 @@ export const GET = defineHandler(async (c) => ({
   token: projectToken() || null,
 }));
 
-export const PUT = defineHandler.withValidator({ body: analyticsConsentBody })(async (c, { body }) => {
+export const PUT = defineHandler.withValidator({ body: analyticsConsentBody })(async (
+  c,
+  { body },
+) => {
   await setAnalyticsConsent(requireUser(c).email, body.enabled);
   return { enabled: body.enabled };
 });

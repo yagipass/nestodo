@@ -2,7 +2,12 @@ import { defineHandler } from "void";
 import { ValidationError } from "void/handler";
 import { requireUser } from "../../../src/access";
 import { saveWebhookBody } from "../../../src/webhook-schemas";
-import { deleteWebhook, saveWebhook, webhooksAvailable, webhookSettingsOf } from "../../../src/webhook-service";
+import {
+  deleteWebhook,
+  saveWebhook,
+  webhooksAvailable,
+  webhookSettingsOf,
+} from "../../../src/webhook-service";
 
 async function settingsOf(email: string) {
   return { available: webhooksAvailable(), webhook: await webhookSettingsOf(email) };

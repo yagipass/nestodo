@@ -23,7 +23,9 @@ function hostOf(url: string) {
 }
 
 export function linkLabel(url: string) {
-  return hostOf(url).toLowerCase().replace(/^www\.(?=.)/, "");
+  return hostOf(url)
+    .toLowerCase()
+    .replace(/^www\.(?=.)/, "");
 }
 
 export function findLinks(title: string): Link[] {
@@ -43,7 +45,10 @@ export function findLinks(title: string): Link[] {
 const utf8 = new TextEncoder();
 
 function percentEncode(ch: string) {
-  return Array.from(utf8.encode(ch), (byte) => `%${byte.toString(16).toUpperCase().padStart(2, "0")}`).join("");
+  return Array.from(
+    utf8.encode(ch),
+    (byte) => `%${byte.toString(16).toUpperCase().padStart(2, "0")}`,
+  ).join("");
 }
 
 function asciiHost(server: string) {
@@ -70,14 +75,20 @@ export function encodePastedUrl(text: string): string | null {
   if (!server) return null;
   const ends = urlEnd();
   let url = scheme;
-  for (const ch of head.slice(0, at) + server + rest.slice(head.length)) url += ends(ch) ? percentEncode(ch) : ch;
+  for (const ch of head.slice(0, at) + server + rest.slice(head.length))
+    url += ends(ch) ? percentEncode(ch) : ch;
   return url;
 }
 
-export function tokens(title: string, query: string, links: readonly Link[] = findLinks(title)): Part[] {
+export function tokens(
+  title: string,
+  query: string,
+  links: readonly Link[] = findLinks(title),
+): Part[] {
   const q = query.trim().toLowerCase();
   const parts: Part[] = [];
-  const push = (text: string, from: number, className?: string) => parts.push({ text, from, to: from + text.length, className });
+  const push = (text: string, from: number, className?: string) =>
+    parts.push({ text, from, to: from + text.length, className });
   const plain = (text: string, from: number) => {
     let rest = text;
     while (rest) {

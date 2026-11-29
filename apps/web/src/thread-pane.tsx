@@ -1,10 +1,28 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { base64Of, commentImageFrom } from "./avatar-image";
 import { MAX_COMMENT_IMAGES, type CommentImage } from "./comment-images";
 import { Icon } from "./icons";
 import { problemOf } from "./problem";
 import type { Sync } from "./sync";
-import { byDay, doneLabel, isPostKey, type Attachment, type Comment, type Entry, type TimelineItem } from "./thread";
+import {
+  byDay,
+  doneLabel,
+  isPostKey,
+  type Attachment,
+  type Comment,
+  type Entry,
+  type TimelineItem,
+} from "./thread";
 import { Tokens } from "./tokens";
 import { MAX_COMMENT_LENGTH } from "./todos";
 
@@ -43,7 +61,10 @@ type Props = {
   draft: string;
   onDraft: (key: string, update: (current: string) => string) => void;
   attached: readonly Attachment[];
-  onAttached: (key: string, update: (current: readonly Attachment[]) => readonly Attachment[]) => void;
+  onAttached: (
+    key: string,
+    update: (current: readonly Attachment[]) => readonly Attachment[],
+  ) => void;
   onCount: (key: string, delta: number) => void;
   onCheck: (key: string, post?: () => boolean) => void;
   onBack: () => void;
@@ -60,7 +81,9 @@ function isSubmit(event: KeyboardEvent) {
 }
 
 async function timelineOf(id: number) {
-  const res = await fetch(`/api/v1/todos/${id}/timeline`, { headers: { Accept: "application/json" } });
+  const res = await fetch(`/api/v1/todos/${id}/timeline`, {
+    headers: { Accept: "application/json" },
+  });
   if (!res.ok) throw new Error(`timeline failed with ${res.status}`);
   return ((await res.json()) as { items: TimelineItem[] }).items;
 }
@@ -87,12 +110,24 @@ function imageCount(count: number) {
   return count === 1 ? "1 image" : `${count} images`;
 }
 
-function CommentImages({ urls, onOpen }: { urls: readonly string[]; onOpen: (url: string) => void }) {
+function CommentImages({
+  urls,
+  onOpen,
+}: {
+  urls: readonly string[];
+  onOpen: (url: string) => void;
+}) {
   if (urls.length === 0) return null;
   return (
     <div className="thread-images">
       {urls.map((url, index) => (
-        <button key={url} type="button" className="thread-image" aria-label={`Open image ${index + 1} of ${urls.length}`} onClick={() => onOpen(url)}>
+        <button
+          key={url}
+          type="button"
+          className="thread-image"
+          aria-label={`Open image ${index + 1} of ${urls.length}`}
+          onClick={() => onOpen(url)}
+        >
           <img src={url} alt="" loading="lazy" />
         </button>
       ))}
@@ -108,16 +143,35 @@ function ImageDialog({ url, onClose }: { url: string; onClose: () => void }) {
   }, []);
 
   return (
-    <dialog ref={dialog} className="image-view" aria-label="Image" onClose={onClose} onClick={() => dialog.current?.close()}>
+    <dialog
+      ref={dialog}
+      className="image-view"
+      aria-label="Image"
+      onClose={onClose}
+      onClick={() => dialog.current?.close()}
+    >
       <img src={url} alt="" />
-      <button type="button" className="icon-button image-view-close" aria-label="Close image" autoFocus>
+      <button
+        type="button"
+        className="icon-button image-view-close"
+        aria-label="Close image"
+        autoFocus
+      >
         <Icon name="close" size={18} />
       </button>
     </dialog>
   );
 }
 
-function Body({ text, query, view: View }: { text: string; query: string; view: MarkdownView | null }) {
+function Body({
+  text,
+  query,
+  view: View,
+}: {
+  text: string;
+  query: string;
+  view: MarkdownView | null;
+}) {
   if (View) return <View text={text} query={query} />;
   return (
     <div className="thread-text">
@@ -128,7 +182,15 @@ function Body({ text, query, view: View }: { text: string; query: string; view: 
   );
 }
 
-function DeleteDialog({ comment, onConfirm, onClose }: { comment: Comment; onConfirm: () => void; onClose: () => void }) {
+function DeleteDialog({
+  comment,
+  onConfirm,
+  onClose,
+}: {
+  comment: Comment;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const action = useRef<HTMLButtonElement>(null);
 
@@ -138,7 +200,12 @@ function DeleteDialog({ comment, onConfirm, onClose }: { comment: Comment; onCon
   }, []);
 
   return (
-    <dialog ref={dialog} className="confirm" aria-labelledby="delete-comment-title" onClose={onClose}>
+    <dialog
+      ref={dialog}
+      className="confirm"
+      aria-labelledby="delete-comment-title"
+      onClose={onClose}
+    >
       <h2 id="delete-comment-title">Delete this comment?</h2>
       <p className="confirm-quote">{comment.body || imageCount(comment.images.length)}</p>
       <div className="confirm-actions">
@@ -177,7 +244,9 @@ export function ThreadPane({
   const [items, setItems] = useState<TimelineItem[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [local, setLocal] = useState<Entry[]>([]);
-  const [editing, setEditing] = useState<{ id: number; body: string; hasImages: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ id: number; body: string; hasImages: boolean } | null>(
+    null,
+  );
   const [deleting, setDeleting] = useState<Comment | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -249,7 +318,10 @@ export function ThreadPane({
   useEffect(() => {
     if (shownDone.current === done) return;
     shownDone.current = done;
-    setLocal((entries) => [...entries, { type: "event", kind: done ? "completed" : "reopened", at: new Date().toISOString() }]);
+    setLocal((entries) => [
+      ...entries,
+      { type: "event", kind: done ? "completed" : "reopened", at: new Date().toISOString() },
+    ]);
   }, [done]);
 
   useEffect(() => {
@@ -275,14 +347,21 @@ export function ThreadPane({
   function attach(files: readonly File[]) {
     if (!editable || files.length === 0) return;
     const room = Math.max(0, MAX_COMMENT_IMAGES - attached.length);
-    setProblem(files.length > room ? `A comment can have up to ${MAX_COMMENT_IMAGES} images` : null);
+    setProblem(
+      files.length > room ? `A comment can have up to ${MAX_COMMENT_IMAGES} images` : null,
+    );
     for (const file of files.slice(0, room)) {
       attachments += 1;
       const key = `attachment${attachments}`;
       const preview = URL.createObjectURL(file);
       onAttached(todoKey, (current) => [...current, { key, preview, image: null }]);
       uploadCommentImage(file).then(
-        (image) => onAttached(todoKey, (current) => current.map((attachment) => (attachment.key === key ? { ...attachment, image } : attachment))),
+        (image) =>
+          onAttached(todoKey, (current) =>
+            current.map((attachment) =>
+              attachment.key === key ? { ...attachment, image } : attachment,
+            ),
+          ),
         (error: unknown) => {
           URL.revokeObjectURL(preview);
           onAttached(todoKey, (current) => current.filter((attachment) => attachment.key !== key));
@@ -322,28 +401,40 @@ export function ThreadPane({
     const sent = attached;
     counter.current += 1;
     const key = `pending${counter.current}`;
-    const settled = () => setLocal((current) => current.filter((entry) => !(entry.type === "pending" && entry.key === key)));
+    const settled = () =>
+      setLocal((current) =>
+        current.filter((entry) => !(entry.type === "pending" && entry.key === key)),
+      );
     const previews = sent.map((attachment) => attachment.preview);
-    setLocal((current) => [...current, { type: "pending", key, body, at: new Date().toISOString(), images: previews }]);
+    setLocal((current) => [
+      ...current,
+      { type: "pending", key, body, at: new Date().toISOString(), images: previews },
+    ]);
     onDraft(todoKey, () => "");
     onAttached(todoKey, () => []);
     setProblem(null);
     onCount(todoKey, 1);
     mutations.current += 1;
-    sync.comment(todoKey, body, sent.flatMap((attachment) => (attachment.image ? [attachment.image.id] : []))).then(
-      (comment) => {
-        mutations.current += 1;
-        settled();
-        setItems((current) => [...(current ?? []), { type: "comment", ...comment }]);
-        for (const preview of previews) URL.revokeObjectURL(preview);
-      },
-      () => {
-        settled();
-        onCount(todoKey, -1);
-        onDraft(todoKey, (current) => (current === "" ? body : current));
-        onAttached(todoKey, (current) => (current.length === 0 ? sent : current));
-      },
-    );
+    sync
+      .comment(
+        todoKey,
+        body,
+        sent.flatMap((attachment) => (attachment.image ? [attachment.image.id] : [])),
+      )
+      .then(
+        (comment) => {
+          mutations.current += 1;
+          settled();
+          setItems((current) => [...(current ?? []), { type: "comment", ...comment }]);
+          for (const preview of previews) URL.revokeObjectURL(preview);
+        },
+        () => {
+          settled();
+          onCount(todoKey, -1);
+          onDraft(todoKey, (current) => (current === "" ? body : current));
+          onAttached(todoKey, (current) => (current.length === 0 ? sent : current));
+        },
+      );
     return true;
   }
 
@@ -357,12 +448,22 @@ export function ThreadPane({
     if (body === "" && !editing.hasImages) return;
     const { id } = editing;
     setEditing(null);
-    setItems((current) => current?.map((item) => (item.type === "comment" && item.id === id ? { ...item, body } : item)) ?? null);
+    setItems(
+      (current) =>
+        current?.map((item) =>
+          item.type === "comment" && item.id === id ? { ...item, body } : item,
+        ) ?? null,
+    );
     mutations.current += 1;
     sync.editComment(id, body).then(
       (comment) => {
         mutations.current += 1;
-        setItems((current) => current?.map((item) => (item.type === "comment" && item.id === id ? { type: "comment", ...comment } : item)) ?? null);
+        setItems(
+          (current) =>
+            current?.map((item) =>
+              item.type === "comment" && item.id === id ? { type: "comment", ...comment } : item,
+            ) ?? null,
+        );
       },
       () => {},
     );
@@ -370,7 +471,10 @@ export function ThreadPane({
 
   function remove(comment: Comment) {
     setDeleting(null);
-    setItems((current) => current?.filter((item) => !(item.type === "comment" && item.id === comment.id)) ?? null);
+    setItems(
+      (current) =>
+        current?.filter((item) => !(item.type === "comment" && item.id === comment.id)) ?? null,
+    );
     onCount(todoKey, -1);
     mutations.current += 1;
     sync.deleteComment(comment.id).then(
@@ -420,11 +524,19 @@ export function ThreadPane({
           )}
           <h2>{title || "Untitled"}</h2>
           <p className="thread-meta">
-            <span className={done ? "thread-state done" : "thread-state"}>{done ? "Completed" : "Open"}</span>
+            <span className={done ? "thread-state done" : "thread-state"}>
+              {done ? "Completed" : "Open"}
+            </span>
             {count === 0 ? "No comments yet" : count === 1 ? "1 comment" : `${count} comments`}
           </p>
         </div>
-        <button type="button" className="icon-button" aria-label="Close comments" data-tip="Close (Esc)" onClick={onClose}>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Close comments"
+          data-tip="Close (Esc)"
+          onClick={onClose}
+        >
           <Icon name="close" size={18} />
         </button>
       </header>
@@ -450,7 +562,8 @@ export function ThreadPane({
                         <Icon name={EVENT_ICONS[entry.kind]} size={12} strokeWidth={3} />
                       </span>
                       <span>
-                        <strong>{EVENT_LABELS[entry.kind]}</strong> at <time dateTime={entry.at}>{time}</time>
+                        <strong>{EVENT_LABELS[entry.kind]}</strong> at{" "}
+                        <time dateTime={entry.at}>{time}</time>
                       </span>
                     </li>
                   );
@@ -472,7 +585,10 @@ export function ThreadPane({
                 const edit = editing?.id === entry.id ? editing : null;
                 return (
                   <li key={entry.id} className="thread-comment">
-                    <span className={entry.via === "mcp" ? "thread-avatar mcp" : "thread-avatar"} aria-hidden="true">
+                    <span
+                      className={entry.via === "mcp" ? "thread-avatar mcp" : "thread-avatar"}
+                      aria-hidden="true"
+                    >
                       {entry.via === "mcp" ? <Icon name="bot" size={16} /> : avatar}
                     </span>
                     <div className="thread-comment-body">
@@ -486,11 +602,22 @@ export function ThreadPane({
                               type="button"
                               className="icon-button"
                               aria-label="Edit this comment"
-                              onClick={() => setEditing({ id: entry.id, body: entry.body, hasImages: entry.images.length > 0 })}
+                              onClick={() =>
+                                setEditing({
+                                  id: entry.id,
+                                  body: entry.body,
+                                  hasImages: entry.images.length > 0,
+                                })
+                              }
                             >
                               <Icon name="edit" size={15} />
                             </button>
-                            <button type="button" className="icon-button" aria-label="Delete this comment" onClick={() => setDeleting(entry)}>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label="Delete this comment"
+                              onClick={() => setDeleting(entry)}
+                            >
                               <Icon name="trash" size={15} />
                             </button>
                           </span>
@@ -511,7 +638,12 @@ export function ThreadPane({
                             <button type="button" className="pill" onClick={() => setEditing(null)}>
                               Cancel
                             </button>
-                            <button type="button" className="pill primary" disabled={edit.body.trim() === "" && !edit.hasImages} onClick={save}>
+                            <button
+                              type="button"
+                              className="pill primary"
+                              disabled={edit.body.trim() === "" && !edit.hasImages}
+                              onClick={save}
+                            >
                               Save
                             </button>
                           </div>
@@ -519,7 +651,10 @@ export function ThreadPane({
                       ) : (
                         entry.body !== "" && <Body text={entry.body} query={query} view={view} />
                       )}
-                      <CommentImages urls={entry.images.map((image) => image.url)} onOpen={setViewing} />
+                      <CommentImages
+                        urls={entry.images.map((image) => image.url)}
+                        onOpen={setViewing}
+                      />
                     </div>
                   </li>
                 );
@@ -527,7 +662,9 @@ export function ThreadPane({
             </ol>
           </li>
         ))}
-        {items !== null && !written && <li className="thread-notice">Nothing written yet. Note what you did or found.</li>}
+        {items !== null && !written && (
+          <li className="thread-notice">Nothing written yet. Note what you did or found.</li>
+        )}
       </ol>
 
       <form
@@ -542,9 +679,18 @@ export function ThreadPane({
         {attached.length > 0 && (
           <ul className="thread-attachments" aria-label="Images to post">
             {attached.map((attachment) => (
-              <li key={attachment.key} className={attachment.image ? "thread-attachment" : "thread-attachment uploading"} aria-busy={attachment.image === null}>
+              <li
+                key={attachment.key}
+                className={attachment.image ? "thread-attachment" : "thread-attachment uploading"}
+                aria-busy={attachment.image === null}
+              >
                 <img src={attachment.preview} alt="" />
-                <button type="button" className="thread-attachment-remove" aria-label="Remove image" onClick={() => detach(attachment)}>
+                <button
+                  type="button"
+                  className="thread-attachment-remove"
+                  aria-label="Remove image"
+                  onClick={() => detach(attachment)}
+                >
                   <Icon name="close" size={12} strokeWidth={3} />
                 </button>
               </li>
@@ -596,7 +742,12 @@ export function ThreadPane({
             >
               <Icon name="image" size={18} />
             </button>
-            <button type="button" className="pill thread-done" disabled={!finishable} onClick={finish}>
+            <button
+              type="button"
+              className="pill thread-done"
+              disabled={!finishable}
+              onClick={finish}
+            >
               <Icon name={done ? "reopen" : "completed"} size={16} />
               {doneLabel(done, drafted)}
             </button>
@@ -607,7 +758,13 @@ export function ThreadPane({
         </div>
       </form>
 
-      {deleting && <DeleteDialog comment={deleting} onConfirm={() => remove(deleting)} onClose={() => setDeleting(null)} />}
+      {deleting && (
+        <DeleteDialog
+          comment={deleting}
+          onConfirm={() => remove(deleting)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
       {viewing && <ImageDialog url={viewing} onClose={() => setViewing(null)} />}
     </aside>
   );
