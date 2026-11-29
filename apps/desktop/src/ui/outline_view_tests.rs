@@ -909,6 +909,127 @@ fn completing_the_todo_while_its_comments_are_open_adds_the_completion_to_the_lo
     assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread [done]\nTrip");
 }
 
+fn sent_paths(server: &FakeServer) -> Vec<(&'static str, String)> {
+    server
+        .sent()
+        .into_iter()
+        .map(|request| (request.method, request.path))
+        .collect()
+}
+
+#[gpui::test]
+fn mark_done_beside_post_completes_the_todo_from_its_comments_and_reopen_there_brings_it_back_without_leaving_the_comment_box(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Bread");
+
+    click_on(cx, "finish-todo");
+    settle(cx);
+    assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread [done]\nTrip");
+    assert_eq!(log(&view, cx), ["Created", "Completed"]);
+    assert!(composer_focused(&view, cx));
+
+    click_on(cx, "finish-todo");
+    settle(cx);
+    assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread\nTrip");
+    assert_eq!(log(&view, cx), ["Created", "Completed", "Reopened"]);
+}
+
+#[gpui::test]
+fn post_and_done_sends_the_note_before_completing_so_the_log_reads_the_note_and_then_the_completion(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Bread");
+
+    cx.simulate_input("bought the sourdough");
+    click_on(cx, "finish-todo");
+    settle(cx);
+
+    let bread = server
+        .list()
+        .unwrap()
+        .into_iter()
+        .find(|todo| todo.title == "Bread")
+        .unwrap()
+        .id;
+    assert_eq!(
+        sent_paths(&server),
+        [
+            ("POST", format!("/api/v1/todos/{bread}/comments")),
+            ("PATCH", format!("/api/v1/todos/{bread}")),
+        ]
+    );
+    assert_eq!(
+        server.tree(),
+        "Groceries\n  Milk\n  Bread [done] [comment: bought the sourdough]\nTrip"
+    );
+    assert_eq!(
+        log(&view, cx),
+        ["Created", "bought the sourdough", "Completed"]
+    );
+    assert_eq!(comments_on(&view, cx, "Bread"), 1);
+    assert_eq!(composer_text(&view, cx), "");
+}
+
+#[gpui::test]
+fn post_and_done_on_a_todo_with_open_todos_under_it_asks_first_and_cancelling_sends_nothing_and_keeps_the_note(
+    cx: &mut TestAppContext,
+) {
+    let server = half_bought();
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Groceries");
+    cx.simulate_input("bought the rest");
+
+    click_on(cx, "finish-todo");
+    assert_eq!(
+        cx.pending_prompt(),
+        Some((
+            "Mark \u{201c}Groceries\u{201d} as done?".into(),
+            "1 item under it isn\u{2019}t done yet. It\u{2019}ll be marked as done too.".into()
+        ))
+    );
+    cx.simulate_prompt_answer("Cancel");
+    settle(cx);
+    assert_eq!(server.sent(), [] as [nestodo_desktop::wire::Request; 0]);
+    assert_eq!(composer_text(&view, cx), "bought the rest");
+    assert_eq!(log(&view, cx), ["Created"]);
+
+    click_on(cx, "finish-todo");
+    cx.simulate_prompt_answer("Mark all as done");
+    settle(cx);
+    assert_eq!(
+        server.tree(),
+        "Groceries [done] [comment: bought the rest]\n  Milk [done]\n  Bread [done]\nTrip"
+    );
+    assert_eq!(log(&view, cx), ["Created", "bought the rest", "Completed"]);
+}
+
+#[gpui::test]
+fn done_from_the_comments_with_completed_todos_hidden_keeps_the_pane_on_the_todo_so_it_can_be_reopened_there(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, false);
+    open_comments_on(&view, cx, "Bread");
+
+    click_on(cx, "finish-todo");
+    settle(cx);
+    assert_eq!(titles(&view, cx), ["Groceries", "  Milk", "Trip"]);
+    assert_eq!(thread_of(&view, cx).as_deref(), Some("Bread"));
+
+    click_on(cx, "finish-todo");
+    settle(cx);
+    assert_eq!(
+        titles(&view, cx),
+        ["Groceries", "  Milk", "  Bread", "Trip"]
+    );
+    assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread\nTrip");
+}
+
 #[gpui::test]
 fn a_comment_the_server_refuses_pauses_editing_like_any_failed_save_and_nothing_more_is_posted(
     cx: &mut TestAppContext,
