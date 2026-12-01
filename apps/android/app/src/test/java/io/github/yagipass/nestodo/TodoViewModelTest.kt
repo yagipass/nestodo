@@ -1936,6 +1936,124 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `Mark done in the log completes the todo there and Reopen brings it back, without moving the cursor to a row behind the log`() {
+        val viewModel = viewModel()
+        viewModel.openComments(4)
+
+        assertFalse(viewModel.finishTodo(""))
+
+        assertTrue(viewModel.state.value.outline[4]!!.completed)
+        assertNull(viewModel.state.value.caret)
+        assertNull(viewModel.state.value.editing)
+        assertEquals(
+            listOf(created, TimelineItem.Event(TimelineItem.Event.Kind.Completed, POSTED)),
+            viewModel.comments().entries,
+        )
+
+        assertFalse(viewModel.finishTodo(""))
+
+        assertFalse(viewModel.state.value.outline[4]!!.completed)
+        assertEquals(
+            listOf(
+                "GET 4 timeline",
+                "PATCH 4 completed true",
+                "GET 4 timeline",
+                "PATCH 4 completed false",
+                "GET 4 timeline",
+            ),
+            repository.calls,
+        )
+    }
+
+    @Test
+    fun `Post & done sends the note before completing, so the log reads the note and then the completion`() {
+        val viewModel = viewModel()
+        viewModel.openComments(4)
+
+        assertTrue(viewModel.finishTodo("Booked for Tuesday"))
+
+        assertEquals(
+            listOf(
+                "GET 4 timeline",
+                "POST comment on 4 \"Booked for Tuesday\"",
+                "PATCH 4 completed true",
+                "GET 4 timeline",
+            ),
+            repository.calls,
+        )
+        assertEquals(
+            listOf(
+                created,
+                TimelineItem.Comment(500, "Booked for Tuesday", at = POSTED),
+                TimelineItem.Event(TimelineItem.Event.Kind.Completed, POSTED),
+            ),
+            viewModel.comments().entries,
+        )
+        assertEquals(1, viewModel.state.value.outline[4]!!.comments)
+    }
+
+    @Test
+    fun `Post & done on a todo with open todos under it asks first, and cancelling sends nothing so the note stays to be posted`() {
+        val viewModel = viewModel()
+        viewModel.openComments(1)
+
+        assertFalse(viewModel.finishTodo("Bought it all"))
+        assertTrue(viewModel.comments().finishing)
+        viewModel.cancelFinish()
+
+        assertFalse(viewModel.comments().finishing)
+        assertEquals(listOf("GET 1 timeline"), repository.calls)
+        assertTrue(viewModel.state.value.rows.none { it.completed })
+
+        assertFalse(viewModel.finishTodo("Bought it all"))
+        assertTrue(viewModel.confirmFinish("Bought it all"))
+
+        assertFalse(viewModel.comments().finishing)
+        assertEquals(
+            listOf(
+                "GET 1 timeline",
+                "POST comment on 1 \"Bought it all\"",
+                "PATCH 1 completed true",
+                "GET 1 timeline",
+            ),
+            repository.calls,
+        )
+        assertEquals(
+            listOf(true, true, true, false),
+            viewModel.state.value.rows.map { it.completed },
+        )
+    }
+
+    @Test
+    fun `with completed todos hidden, Mark done in the log keeps the log open on the todo, so it can be reopened there`() {
+        val viewModel = viewModel()
+        viewModel.toggleShowCompleted()
+        viewModel.openComments(4)
+
+        viewModel.finishTodo("")
+
+        assertEquals(listOf("Groceries", "  Milk", "  Eggs"), viewModel.outline())
+        assertEquals(4L, viewModel.comments().key)
+
+        viewModel.finishTodo("")
+
+        assertEquals(original, viewModel.outline())
+    }
+
+    @Test
+    fun `Post & done waits for pictures still uploading, so the todo is never marked done with a comment missing one`() {
+        val viewModel = viewModel()
+        viewModel.openComments(4)
+        repository.gate = CompletableDeferred()
+        viewModel.attachImage(byteArrayOf(1))
+
+        assertFalse(viewModel.finishTodo("Receipt"))
+
+        assertEquals(listOf("GET 4 timeline", "POST comment image"), repository.calls)
+        assertFalse(viewModel.state.value.outline[4]!!.completed)
+    }
+
+    @Test
     fun `completing the todo while its log is still loading keeps Completed in the log, since a log read before the change cannot hold it`() {
         val viewModel = viewModel()
         repository.gate = CompletableDeferred()

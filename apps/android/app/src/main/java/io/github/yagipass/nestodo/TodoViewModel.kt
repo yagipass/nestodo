@@ -151,6 +151,7 @@ data class CommentsState(
     val failed: Boolean = false,
     val editing: Long? = null,
     val deleting: TimelineItem.Comment? = null,
+    val finishing: Boolean = false,
     val attachments: List<Attachment> = emptyList(),
     val problem: String? = null,
 ) {
@@ -825,6 +826,34 @@ class TodoViewModel(
             )
         )
         return true
+    }
+
+    fun finishTodo(body: String): Boolean {
+        val state = current
+        val comments = state.comments ?: return false
+        val node = state.outline[comments.key] ?: return false
+        if (!state.loaded || comments.uploading) return false
+        if (!node.completed && state.outline.openUnder(comments.key) > 0) {
+            updateComments { it.copy(finishing = true) }
+            return false
+        }
+        return finish(comments.key, body)
+    }
+
+    fun confirmFinish(body: String): Boolean {
+        val comments = current.comments?.takeIf { it.finishing } ?: return false
+        updateComments { it.copy(finishing = false) }
+        if (current.outline[comments.key]?.completed != false) return false
+        return finish(comments.key, body)
+    }
+
+    fun cancelFinish() = updateComments { it.copy(finishing = false) }
+
+    private fun finish(key: Long, body: String): Boolean {
+        val posted = postComment(body)
+        val node = current.outline[key] ?: return posted
+        perform(Edit(listOf(Change.Complete(key, !node.completed)), null), null)
+        return posted
     }
 
     fun editComment(id: Long) = updateComments { it.copy(editing = id) }

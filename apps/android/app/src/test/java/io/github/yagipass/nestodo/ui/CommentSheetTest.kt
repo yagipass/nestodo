@@ -72,6 +72,25 @@ class CommentSheetTest {
     }
 
     @Test
+    fun `the button beside Post names the post whenever something is written, so marking a todo done never sends a note without saying so`() {
+        assertEquals(
+            listOf("Post & done", "Post & reopen"),
+            listOf(doneLabel(done = false, drafted = true), doneLabel(done = true, drafted = true)),
+        )
+    }
+
+    @Test
+    fun `the button beside Post names only the change when nothing is written, so it reads as marking the todo alone`() {
+        assertEquals(
+            listOf("Mark done", "Reopen"),
+            listOf(
+                doneLabel(done = false, drafted = false),
+                doneLabel(done = true, drafted = false),
+            ),
+        )
+    }
+
+    @Test
     fun `a log with only its events invites the member to write under them, so an empty log does not look broken`() {
         assertEquals(
             listOf("date Today", "Event", "unwritten"),

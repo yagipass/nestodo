@@ -176,6 +176,7 @@ import io.github.yagipass.nestodo.domain.Change
 import io.github.yagipass.nestodo.domain.Guide
 import io.github.yagipass.nestodo.domain.Link
 import io.github.yagipass.nestodo.domain.MAX_TITLE_LENGTH
+import io.github.yagipass.nestodo.domain.Outline
 import io.github.yagipass.nestodo.domain.OutlineRow
 import io.github.yagipass.nestodo.domain.caretIn
 import io.github.yagipass.nestodo.domain.destinationTree
@@ -374,7 +375,9 @@ fun OutlineScreen(
 
     state.moving?.let { MovePicker(state, it.key, viewModel) }
     state.deleting?.let { DeleteDialog(state, it.key, viewModel) }
-    state.completing?.let { CompleteDialog(state, it.key, viewModel) }
+    state.completing?.let {
+        CompleteDialog(state.outline, it.key, viewModel::confirmComplete, viewModel::cancelComplete)
+    }
     state.comments?.let { CommentSheet(state, it, images, viewModel, onOpenLink) }
     state.choosingIcon?.let { IconPicker(state, it, images, viewModel) }
 }
@@ -412,13 +415,18 @@ private fun DeleteDialog(state: TodoUiState, deleting: Long, viewModel: TodoView
 }
 
 @Composable
-private fun CompleteDialog(state: TodoUiState, completing: Long, viewModel: TodoViewModel) {
+internal fun CompleteDialog(
+    outline: Outline,
+    completing: Long,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    val name = state.outline[completing]?.title?.ifEmpty { null } ?: "empty item"
-    val open = state.outline.openUnder(completing)
+    val name = outline[completing]?.title?.ifEmpty { null } ?: "empty item"
+    val open = outline.openUnder(completing)
 
     AlertDialog(
-        onDismissRequest = viewModel::cancelComplete,
+        onDismissRequest = onDismiss,
         title = { Text("Mark this todo as done?") },
         text = {
             Column {
@@ -434,10 +442,8 @@ private fun CompleteDialog(state: TodoUiState, completing: Long, viewModel: Todo
                 )
             }
         },
-        confirmButton = {
-            TextButton(onClick = viewModel::confirmComplete) { Text("Mark all as done") }
-        },
-        dismissButton = { TextButton(onClick = viewModel::cancelComplete) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Mark all as done") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
