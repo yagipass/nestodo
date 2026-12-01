@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,9 +34,11 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -198,6 +201,7 @@ internal fun CommentSheet(
             .asReversed()
 
     var viewing by remember { mutableStateOf<ByteArray?>(null) }
+    val draft = remember { TextFieldState() }
     val log = LogView(state.avatar, state.pictures, viewModel, onOpenLink, expand) { viewing = it }
 
     ModalBottomSheet(onDismissRequest = viewModel::closeComments, sheetState = sheetState) {
@@ -212,9 +216,19 @@ internal fun CommentSheet(
             HorizontalDivider(color = colors.outlineVariant)
             Log(comments, log, Modifier.weight(1f))
             HorizontalDivider(color = colors.outlineVariant)
-            Composer(comments, viewModel, expand)
+            Composer(comments, draft, state.loaded, viewModel, expand)
         }
         comments.deleting?.let { DeleteCommentDialog(it, viewModel) }
+        if (comments.finishing) {
+            CompleteDialog(
+                state.outline,
+                comments.key,
+                onConfirm = {
+                    if (viewModel.confirmFinish(draft.text.toString())) draft.clearText()
+                },
+                onDismiss = viewModel::cancelFinish,
+            )
+        }
         viewing?.let { PictureDialog(it) { viewing = null } }
     }
 }
@@ -736,6 +750,12 @@ internal fun isPostKey(
     hardware: Boolean,
 ) = enter && !shift && !alt && (hardware || ctrl || meta)
 
+internal fun doneLabel(done: Boolean, drafted: Boolean): String =
+    when {
+        drafted -> if (done) "Post & reopen" else "Post & done"
+        else -> if (done) "Reopen" else "Mark done"
+    }
+
 private fun submitKey(
     event: KeyEvent,
     field: TextFieldState,
@@ -766,9 +786,15 @@ private fun submitKey(
 }
 
 @Composable
-private fun Composer(comments: CommentsState, viewModel: TodoViewModel, onFocused: () -> Unit) {
+private fun Composer(
+    comments: CommentsState,
+    draft: TextFieldState,
+    loaded: Boolean,
+    viewModel: TodoViewModel,
+    onFocused: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    val draft = remember { TextFieldState() }
+    val drafted = draft.text.isNotBlank() || comments.attachments.isNotEmpty()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pick =
@@ -789,8 +815,12 @@ private fun Composer(comments: CommentsState, viewModel: TodoViewModel, onFocuse
         if (viewModel.postComment(draft.text.toString())) draft.clearText()
     }
 
+    fun finish() {
+        if (viewModel.finishTodo(draft.text.toString())) draft.clearText()
+    }
+
     Column(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)
     ) {
         if (comments.attachments.isNotEmpty()) {
             Row(
@@ -802,9 +832,19 @@ private fun Composer(comments: CommentsState, viewModel: TodoViewModel, onFocuse
                 }
             }
         }
+        CommentField(
+            draft,
+            label = "Add a comment",
+            placeholder = "Add to the log…",
+            modifier =
+                Modifier.fillMaxWidth()
+                    .onFocusChanged { if (it.isFocused) onFocused() }
+                    .onPreviewKeyEvent { submitKey(it, draft, ::post) },
+        )
         Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
                 onClick = {
@@ -817,15 +857,20 @@ private fun Composer(comments: CommentsState, viewModel: TodoViewModel, onFocuse
             ) {
                 Icon(NestodoIcons.Image, contentDescription = "Add images")
             }
-            CommentField(
-                draft,
-                label = "Add a comment",
-                placeholder = "Add to the log…",
-                modifier =
-                    Modifier.weight(1f)
-                        .onFocusChanged { if (it.isFocused) onFocused() }
-                        .onPreviewKeyEvent { submitKey(it, draft, ::post) },
-            )
+            Spacer(Modifier.weight(1f))
+            FilledTonalButton(
+                onClick = ::finish,
+                enabled = loaded && !comments.uploading,
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            ) {
+                Icon(
+                    if (comments.done) NestodoIcons.Reopen else NestodoIcons.Completed,
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                )
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(doneLabel(comments.done, drafted))
+            }
             FilledIconButton(
                 onClick = ::post,
                 enabled = comments.canPost(draft.text.toString()),
@@ -844,7 +889,7 @@ private fun Composer(comments: CommentsState, viewModel: TodoViewModel, onFocuse
                 it,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.error,
-                modifier = Modifier.padding(start = 56.dp, top = 6.dp),
+                modifier = Modifier.padding(top = 6.dp),
             )
         }
     }
