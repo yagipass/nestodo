@@ -161,7 +161,7 @@ pub struct OutlineView {
     current: Option<Key>,
     thread: Option<thread_pane::Thread>,
     drafts: HashMap<Key, thread_pane::Draft>,
-    pictures: HashMap<String, Arc<Image>>,
+    pictures: HashMap<String, thread_pane::Picture>,
     asked_pictures: HashSet<String>,
     attachments_made: u64,
     viewing: Option<Arc<Image>>,

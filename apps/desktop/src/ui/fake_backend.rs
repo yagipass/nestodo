@@ -211,6 +211,7 @@ pub struct Seed<'a> {
     pub title: &'a str,
     pub parent: Option<u64>,
     pub comments: Vec<(&'a str, &'static str, usize)>,
+    pub picture_size: (u32, u32),
     pub done: bool,
     pub collapsed: bool,
     pub icon: Option<&'a str>,
@@ -221,6 +222,7 @@ pub fn seed(title: &str) -> Seed<'_> {
         title,
         parent: None,
         comments: Vec::new(),
+        picture_size: (12, 8),
         done: false,
         collapsed: false,
         icon: None,
@@ -245,6 +247,11 @@ impl<'a> Seed<'a> {
 
     pub fn comment_with_pictures(mut self, body: &'static str, pictures: usize) -> Self {
         self.comments.push((body, "app", pictures));
+        self
+    }
+
+    pub fn pictures_sized(mut self, width: u32, height: u32) -> Self {
+        self.picture_size = (width, height);
         self
     }
 
@@ -289,7 +296,7 @@ impl FakeServer {
                 for (body, via, pictures) in seed.comments {
                     let comment = state.add_comment(id, body, via).id;
                     let ids: Vec<String> = (0..pictures)
-                        .map(|_| state.store_picture(png(12, 8)))
+                        .map(|_| state.store_picture(png(seed.picture_size.0, seed.picture_size.1)))
                         .collect();
                     state.take_pictures(&ids);
                     if let Some(comment) =

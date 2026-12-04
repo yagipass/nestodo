@@ -3673,6 +3673,49 @@ fn pictures_on_comments_are_downloaded_once_and_one_opens_full_size_until_escape
 }
 
 #[gpui::test]
+fn a_picture_on_a_comment_keeps_its_own_shape_rather_than_being_cut_to_a_square(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(FakeServer::with(vec![
+        seed("Fence").comment_with_pictures("before", 1),
+    ]));
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Fence");
+
+    let tile = cx
+        .debug_bounds("picture-comment-1-0")
+        .expect("the picture was not drawn");
+    let shown = tile.size.width / tile.size.height;
+    assert!((shown - 12. / 8.).abs() < 0.01, "shown at {shown}:1");
+}
+
+#[gpui::test]
+fn a_phone_screenshot_on_a_comment_stays_inside_its_frame_instead_of_spilling_over_what_follows(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(FakeServer::with(vec![
+        seed("Fence")
+            .pictures_sized(9, 20)
+            .comment_with_pictures("before", 1),
+    ]));
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Fence");
+
+    let tile = cx
+        .debug_bounds("picture-comment-1-0")
+        .expect("the picture was not drawn");
+    let image = cx.debug_bounds("picture-comment-1-0-image").unwrap();
+    assert!(
+        image.bottom() <= tile.bottom(),
+        "{image:?} spills out of {tile:?}"
+    );
+    assert!(
+        image.right() <= tile.right(),
+        "{image:?} spills out of {tile:?}"
+    );
+}
+
+#[gpui::test]
 fn pictures_waiting_to_be_posted_stay_with_their_own_todo_when_the_pane_switches_to_another(
     cx: &mut TestAppContext,
 ) {
