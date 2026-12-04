@@ -51,6 +51,28 @@ pub(super) struct Attachment {
     pub(super) image: Option<CommentImage>,
 }
 
+#[derive(Clone)]
+pub(super) struct Picture {
+    image: Arc<Image>,
+    aspect: f32,
+}
+
+impl Picture {
+    fn of(image: Arc<Image>) -> Self {
+        let aspect = image::ImageReader::new(std::io::Cursor::new(&image.bytes))
+            .with_guessed_format()
+            .ok()
+            .and_then(|reader| reader.into_dimensions().ok())
+            .filter(|&(width, height)| width > 0 && height > 0)
+            .map_or(1., |(width, height)| width as f32 / height as f32);
+        Self { image, aspect }
+    }
+
+    fn thumbnail_width(&self) -> f32 {
+        (THUMBNAIL * self.aspect).max(THUMBNAIL / 2.)
+    }
+}
+
 pub(super) struct Thread {
     pub(super) key: Key,
     pub(super) items: Option<Vec<TimelineItem>>,
@@ -447,7 +469,7 @@ impl OutlineView {
             .extend(missing.iter().map(|image| image.id.clone()));
         let backend = self.backend.clone();
         cx.spawn(async move |this, cx| {
-            let fetched: Vec<(String, Option<Arc<Image>>)> = cx
+            let fetched: Vec<(String, Option<Picture>)> = cx
                 .background_spawn(async move {
                     missing
                         .into_iter()
@@ -455,7 +477,8 @@ impl OutlineView {
                             let picture = backend
                                 .comment_image(&image.url)
                                 .ok()
-                                .and_then(decode_image);
+                                .and_then(decode_image)
+                                .map(Picture::of);
                             (image.id, picture)
                         })
                         .collect()
@@ -584,7 +607,7 @@ impl OutlineView {
             return;
         };
         attachment.image = Some(image.clone());
-        self.pictures.insert(image.id, preview);
+        self.pictures.insert(image.id, Picture::of(preview));
         cx.notify();
     }
 
@@ -1297,29 +1320,34 @@ impl OutlineView {
         let colors = theme(cx);
         let tiles = images.iter().enumerate().map(|(index, image)| {
             let selector = format!("picture-{owner}-{index}");
+            let shown = format!("{selector}-image");
             let tile = div()
                 .id(SharedString::from(selector.clone()))
                 .debug_selector(move || selector.clone())
+                .flex()
                 .flex_none()
-                .size(px(THUMBNAIL))
+                .h(px(THUMBNAIL))
+                .max_w_full()
                 .rounded(px(10.))
                 .border_1()
                 .border_color(colors.border)
                 .bg(colors.accent_soft);
             match self.pictures.get(&image.id).cloned() {
                 Some(picture) => tile
+                    .w(px(picture.thumbnail_width()))
                     .cursor_pointer()
                     .child(
-                        img(picture.clone())
+                        img(picture.image.clone())
+                            .debug_selector(move || shown.clone())
                             .size_full()
                             .rounded(px(10.))
                             .object_fit(ObjectFit::Cover),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.view_picture(picture.clone(), window, cx);
+                        this.view_picture(picture.image.clone(), window, cx);
                     }))
                     .into_any_element(),
-                None => tile.into_any_element(),
+                None => tile.w(px(THUMBNAIL)).into_any_element(),
             }
         });
         Some(
