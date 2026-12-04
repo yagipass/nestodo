@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -562,17 +563,27 @@ private fun PendingLine(pending: Pending, line: LogLine.Item, view: LogView) {
 
 private val PictureShape = RoundedCornerShape(10.dp)
 
+internal fun thumbnailWidth(height: Dp, pictureWidth: Int, pictureHeight: Int): Dp =
+    (height * pictureWidth / pictureHeight).coerceAtLeast(48.dp)
+
 @Composable
-private fun Thumbnail(bytes: ByteArray?, size: Dp, modifier: Modifier = Modifier) {
+private fun Thumbnail(
+    bytes: ByteArray?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    keepShape: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     val pixels = with(LocalDensity.current) { size.roundToPx() }
     val picture by
         produceState<ImageBitmap?>(null, bytes, pixels) {
             value = bytes?.let { withContext(Dispatchers.Default) { decodePicture(it, pixels) } }
         }
+    val width =
+        picture?.takeIf { keepShape }?.let { thumbnailWidth(size, it.width, it.height) } ?: size
     Box(
         modifier
-            .size(size)
+            .size(width, size)
             .clip(PictureShape)
             .background(colors.secondaryContainer)
             .border(1.dp, colors.outlineVariant, PictureShape)
@@ -591,7 +602,11 @@ private fun Thumbnail(bytes: ByteArray?, size: Dp, modifier: Modifier = Modifier
 @Composable
 private fun Pictures(pictures: List<ByteArray?>, onOpen: (ByteArray) -> Unit) {
     if (pictures.isEmpty()) return
-    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(
+        Modifier.padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         pictures.forEachIndexed { index, bytes ->
             val label = "Open image ${index + 1} of ${pictures.size}"
             Thumbnail(
@@ -603,6 +618,7 @@ private fun Pictures(pictures: List<ByteArray?>, onOpen: (ByteArray) -> Unit) {
                         .semantics {
                             contentDescription = label
                         },
+                keepShape = true,
             )
         }
     }

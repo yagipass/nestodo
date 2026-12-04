@@ -1,5 +1,6 @@
 package io.github.yagipass.nestodo.ui
 
+import androidx.compose.ui.unit.dp
 import io.github.yagipass.nestodo.CommentsState
 import io.github.yagipass.nestodo.domain.Pending
 import io.github.yagipass.nestodo.domain.TimelineItem
@@ -51,6 +52,16 @@ class CommentSheetTest {
         val text = crumbText(listOf(Crumb("Pets", "image:gone"), Crumb("Mike", null))) { false }
 
         assertEquals("Pets › Mike", text.text)
+    }
+
+    @Test
+    fun `a picture on a comment keeps its own shape, so a wide screenshot is shown whole rather than cut to a square`() {
+        assertEquals(108.dp, thumbnailWidth(72.dp, pictureWidth = 1200, pictureHeight = 800))
+    }
+
+    @Test
+    fun `a phone screenshot on a comment is shown no narrower than a finger can tap to open it`() {
+        assertEquals(48.dp, thumbnailWidth(72.dp, pictureWidth = 1080, pictureHeight = 2400))
     }
 
     @Test
