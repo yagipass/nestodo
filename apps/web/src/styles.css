@@ -1580,7 +1580,8 @@ body:has(.thread) .app {
 }
 
 .thread-image {
-  width: 96px;
+  min-width: 48px;
+  max-width: 100%;
   height: 96px;
   padding: 0;
   overflow: hidden;
@@ -1595,7 +1596,14 @@ body:has(.thread) .app {
   outline-offset: 2px;
 }
 
-.thread-image img,
+.thread-image img {
+  display: block;
+  min-width: 100%;
+  max-width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .thread-attachment img {
   display: block;
   width: 100%;
