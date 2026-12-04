@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.17.2](https://github.com/yagipass/nestodo/compare/v0.17.1...v0.17.2) - 2026-12-04
+
+### Dependencies
+- build(web): bump dompurify from 3.4.17 to 3.5.1 by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/247
+- build(web): bump cross-spawn from 7.0.6 to 7.1.2 by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/248
+
 ## [v0.17.1](https://github.com/yagipass/nestodo/compare/v0.17.0...v0.17.1) - 2026-12-04
 
 ### Web
