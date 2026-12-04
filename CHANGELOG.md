@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.17.1](https://github.com/yagipass/nestodo/compare/v0.17.0...v0.17.1) - 2026-12-04
+
+### Web
+- fix(web): show comment pictures in their own shape, not a square by @yagipass in https://github.com/yagipass/nestodo/pull/243
+### Android
+- fix(android): show comment pictures in their own shape, not a square by @yagipass in https://github.com/yagipass/nestodo/pull/245
+### Desktop
+- fix(desktop): show comment pictures in their own shape, not a square by @yagipass in https://github.com/yagipass/nestodo/pull/244
+
 ## [v0.17.0](https://github.com/yagipass/nestodo/compare/v0.16.1...v0.17.0) - 2026-12-01
 
 ### MCP
