@@ -1225,6 +1225,7 @@ private fun EditToolbar(
                 )
                 ToolButton(NestodoIcons.Undo, "Undo", enabled = canUndo, onClick = viewModel::undo)
                 ToolSeparator()
+                ToolButton(NestodoIcons.Comment, "Comments", onClick = onComments)
                 ToolButton(
                     NestodoIcons.More,
                     "More actions",
@@ -1240,7 +1241,6 @@ private fun EditToolbar(
                         listOf(
                                 Triple(NestodoIcons.MoveTo, "Move to", viewModel::startMove),
                                 Triple(NestodoIcons.Smiley, "Icon", onIcon),
-                                Triple(NestodoIcons.Comment, "Comments", onComments),
                                 Triple(NestodoIcons.Delete, "Delete", viewModel::startDelete),
                             )
                             .forEach { (icon, label, action) ->
