@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.17.3](https://github.com/yagipass/nestodo/compare/v0.17.2...v0.17.3) - 2026-12-05
+
+### Web
+- build(web): bump the minor-and-patch group across 1 directory with 6 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/256
+### Dependencies
+- build(android): bump gradle-wrapper from 9.9.2 to 9.9.3 in /apps/android in the minor-and-patch group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/255
+- ci(actions): bump cachix/install-nix-action from 32.0.0 to 32.1.0 in the minor-and-patch group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/252
+- build(nix): bump the flake-inputs group with 3 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/254
+- build(cli): bump the minor-and-patch group in /apps/cli with 2 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/251
+- build(desktop): bump url from 2.5.8 to 2.5.9 in /apps/desktop in the minor-and-patch group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/253
+- build(web): bump minimatch from 11.0.9 to 11.0.10 by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/258
+- build(web): bump vite-plus from 1.7.0 to 1.8.0 in the vite-plus group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/250
+
 ## [v0.17.2](https://github.com/yagipass/nestodo/compare/v0.17.1...v0.17.2) - 2026-12-04
 
 ### Dependencies
