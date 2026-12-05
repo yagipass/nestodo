@@ -19,18 +19,20 @@ minimumReleaseAgeExclude:
   - "@oxlint/*"
   - vitest
   - "@vitest/*"
-  - "@better-auth/core@1.7.20"
-  - "@better-auth/drizzle-adapter@1.7.20"
-  - "@better-auth/kysely-adapter@1.7.20"
-  - "@better-auth/memory-adapter@1.7.20"
-  - "@better-auth/mongo-adapter@1.7.20"
-  - "@better-auth/prisma-adapter@1.7.20"
-  - "@better-auth/telemetry@1.7.20"
-  - "@vitejs/plugin-react@6.3.0"
-  - better-auth@1.7.20
+  - "@better-auth/core@1.7.20 || 1.7.29"
+  - "@better-auth/drizzle-adapter@1.7.20 || 1.7.29"
+  - "@better-auth/kysely-adapter@1.7.20 || 1.7.29"
+  - "@better-auth/memory-adapter@1.7.20 || 1.7.29"
+  - "@better-auth/mongo-adapter@1.7.20 || 1.7.29"
+  - "@better-auth/prisma-adapter@1.7.20 || 1.7.29"
+  - "@better-auth/telemetry@1.7.20 || 1.7.29"
+  - "@vitejs/plugin-react@6.3.0 || 6.3.1"
+  - better-auth@1.7.20 || 1.7.29
   - hono@4.13.18
-  - minimatch@11.0.7
+  - minimatch@11.0.7 || 11.0.10
   - postal-mime@4.2.1
+  - sql-escaper@1.10.0
+  - cross-spawn@7.1.2
 
 allowBuilds:
   better-sqlite3: false
