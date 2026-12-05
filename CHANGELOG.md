@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.17.4](https://github.com/yagipass/nestodo/compare/v0.17.3...v0.17.4) - 2026-12-05
+
+### Android
+- feat(android): open a todo's comments from the edit toolbar in one tap by @yagipass in https://github.com/yagipass/nestodo/pull/260
+
 ## [v0.17.3](https://github.com/yagipass/nestodo/compare/v0.17.2...v0.17.3) - 2026-12-05
 
 ### Web
