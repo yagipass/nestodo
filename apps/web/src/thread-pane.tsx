@@ -309,6 +309,7 @@ export function ThreadPane({
   );
   const [deleting, setDeleting] = useState<Comment | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  const [saving, setSaving] = useState<ReadonlySet<number>>(() => new Set());
   const [problem, setProblem] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const list = useRef<HTMLOListElement>(null);
@@ -515,18 +516,23 @@ export function ThreadPane({
         ) ?? null,
     );
     mutations.current += 1;
-    sync.editComment(id, body).then(
-      (comment) => {
-        mutations.current += 1;
-        setItems(
-          (current) =>
-            current?.map((item) =>
-              item.type === "comment" && item.id === id ? { type: "comment", ...comment } : item,
-            ) ?? null,
-        );
-      },
-      () => {},
-    );
+    setSaving((current) => new Set(current).add(id));
+    const saved = () =>
+      setSaving((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+    sync.editComment(id, body).then((comment) => {
+      mutations.current += 1;
+      setItems(
+        (current) =>
+          current?.map((item) =>
+            item.type === "comment" && item.id === id ? { type: "comment", ...comment } : item,
+          ) ?? null,
+      );
+      saved();
+    }, saved);
   }
 
   function remove(comment: Comment) {
@@ -711,7 +717,7 @@ export function ThreadPane({
                       ) : (
                         entry.body !== "" && <Body text={entry.body} query={query} view={view} />
                       )}
-                      {!edit && mayHaveLink(entry.body) && (
+                      {!edit && !saving.has(entry.id) && mayHaveLink(entry.body) && (
                         <LinkCard id={entry.id} body={entry.body} />
                       )}
                       <CommentImages
