@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.18.0](https://github.com/yagipass/nestodo/compare/v0.17.3...v0.18.0) - 2026-12-07
+
+### Web
+- feat(web): show link previews in comment threads by @yagipass in https://github.com/yagipass/nestodo/pull/263
+- fix(web): wait for every pending edit of a comment before its link card by @yagipass in https://github.com/yagipass/nestodo/pull/270
+### Android
+- feat(android): open a todo's comments from the edit toolbar in one tap by @yagipass in https://github.com/yagipass/nestodo/pull/260
+- feat(android): show a preview card for a link in a comment by @yagipass in https://github.com/yagipass/nestodo/pull/266
+### Desktop
+- feat(desktop): show a preview card for a link in a comment by @yagipass in https://github.com/yagipass/nestodo/pull/267
+### Maintenance
+- test(web): require a picture in the edited link preview e2e test by @yagipass in https://github.com/yagipass/nestodo/pull/271
+
 ## [v0.17.3](https://github.com/yagipass/nestodo/compare/v0.17.2...v0.17.3) - 2026-12-05
 
 ### Web
