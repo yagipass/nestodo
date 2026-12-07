@@ -2,7 +2,7 @@ use nestodo_desktop::api::{Client, StatsResponse};
 use nestodo_desktop::error::Error;
 use nestodo_desktop::icon::ImageIcon;
 use nestodo_desktop::profile::Profile;
-use nestodo_desktop::thread::{CommentImage, TimelineItem};
+use nestodo_desktop::thread::{CommentImage, LinkPreview, TimelineItem};
 use nestodo_desktop::webhook::{Analytics, WebhookEdit, Webhooks};
 use nestodo_desktop::wire::{Reply, Request, Todo};
 
@@ -28,6 +28,8 @@ pub trait Backend: Send + Sync + 'static {
     fn icon_image(&self, url: &str) -> Result<Vec<u8>, Error>;
     fn add_comment_image(&self, image: &[u8]) -> Result<CommentImage, Error>;
     fn comment_image(&self, url: &str) -> Result<Vec<u8>, Error>;
+    fn link_preview(&self, comment: u64) -> Result<Option<LinkPreview>, Error>;
+    fn link_preview_image(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
 impl Backend for Client {
@@ -113,5 +115,13 @@ impl Backend for Client {
 
     fn comment_image(&self, url: &str) -> Result<Vec<u8>, Error> {
         Client::comment_image(self, url)
+    }
+
+    fn link_preview(&self, comment: u64) -> Result<Option<LinkPreview>, Error> {
+        Client::link_preview(self, comment)
+    }
+
+    fn link_preview_image(&self, url: &str) -> Result<Vec<u8>, Error> {
+        Client::link_preview_image(self, url)
     }
 }

@@ -13,10 +13,11 @@ use crate::access::{self, AccessApp, Session};
 use crate::error::Error;
 use crate::http::{Call, Http, Response, is_loopback};
 use crate::icon::ImageIcon;
+use crate::markdown::opens;
 use crate::profile::Profile;
 use crate::stats::Day;
 use crate::store::{Kind, TokenStore};
-use crate::thread::{CommentImage, Timeline, TimelineItem};
+use crate::thread::{CommentImage, LinkPreview, Timeline, TimelineItem};
 use crate::webhook::{Analytics, WebhookEdit, Webhooks};
 use crate::wire::{Reply, Request, Todo};
 
@@ -30,6 +31,7 @@ const ICONS_PATH: &str = "/api/v1/icons";
 const ICON_IMAGES_PATH: &str = "/api/v1/icons/";
 const COMMENT_IMAGES_PATH: &str = "/api/v1/comment-images";
 const COMMENT_IMAGE_PATH: &str = "/api/v1/comment-images/";
+const LINK_PREVIEW_IMAGE_PATH: &str = "/api/v1/link-preview-images/";
 
 pub struct Client {
     http: Http,
@@ -72,6 +74,11 @@ struct OneIcon {
 #[derive(Deserialize)]
 struct OneImage {
     image: CommentImage,
+}
+
+#[derive(Deserialize)]
+struct OnePreview {
+    preview: Option<LinkPreview>,
 }
 
 impl Client {
@@ -272,6 +279,17 @@ impl Client {
 
     pub fn comment_image(&self, url: &str) -> Result<Vec<u8>, Error> {
         self.download(url, COMMENT_IMAGE_PATH, "a comment image")
+    }
+
+    pub fn link_preview(&self, comment: u64) -> Result<Option<LinkPreview>, Error> {
+        Ok(self
+            .get::<OnePreview>(format!("/api/v1/comments/{comment}/link-preview"))?
+            .preview
+            .filter(|preview| opens(&preview.url)))
+    }
+
+    pub fn link_preview_image(&self, url: &str) -> Result<Vec<u8>, Error> {
+        self.download(url, LINK_PREVIEW_IMAGE_PATH, "a link preview image")
     }
 
     fn save_icon(
@@ -1857,5 +1875,161 @@ mod tests {
         ));
         get.assert();
         elsewhere.assert();
+    }
+
+    const PREVIEW_PICTURE: &str =
+        "/api/v1/link-preview-images/0b6f9c1e-8a2d-4c3b-9e7f-1a2b3c4d5e6f";
+
+    #[test]
+    fn a_link_preview_brings_the_link_as_written_the_pages_title_and_the_picture_the_server_kept() {
+        let mut server = Server::new();
+        let saved = token("app", LATER);
+        let store = store_with(&[(Kind::App, &saved)]);
+        let get = server
+            .mock("GET", "/api/v1/comments/7/link-preview")
+            .match_header("accept", "application/json")
+            .match_header("cf-access-token", saved.as_str())
+            .with_body(format!(
+                r#"{{"preview":{{"url":"https://example.com/article?ref=nestodo","title":"Ten **tips** <b>now</b>","image":"{PREVIEW_PICTURE}"}}}}"#
+            ))
+            .create();
+
+        let preview = signed_in(&server, &store).unwrap().link_preview(7).unwrap();
+
+        get.assert();
+        assert_eq!(
+            preview,
+            Some(LinkPreview {
+                url: "https://example.com/article?ref=nestodo".into(),
+                title: Some("Ten **tips** <b>now</b>".into()),
+                image: Some(PREVIEW_PICTURE.into()),
+            })
+        );
+    }
+
+    #[test]
+    fn a_page_the_server_could_not_read_is_no_preview_while_a_page_with_only_a_picture_still_has_one()
+     {
+        let mut server = Server::new();
+        let store = store_with(&[(Kind::App, &token("app", LATER))]);
+        server
+            .mock("GET", "/api/v1/comments/7/link-preview")
+            .with_body(r#"{"preview":null}"#)
+            .create();
+        server
+            .mock("GET", "/api/v1/comments/8/link-preview")
+            .with_body(format!(
+                r#"{{"preview":{{"url":"https://example.com/photo","title":null,"image":"{PREVIEW_PICTURE}"}}}}"#
+            ))
+            .create();
+        let client = signed_in(&server, &store).unwrap();
+
+        assert_eq!(client.link_preview(7).unwrap(), None);
+        assert_eq!(
+            client.link_preview(8).unwrap(),
+            Some(LinkPreview {
+                url: "https://example.com/photo".into(),
+                title: None,
+                image: Some(PREVIEW_PICTURE.into()),
+            })
+        );
+    }
+
+    #[test]
+    fn a_server_from_before_link_previews_or_a_reply_that_is_no_preview_is_an_error_so_the_pane_shows_no_card_and_asks_again_later()
+     {
+        let mut server = Server::new();
+        let store = store_with(&[(Kind::App, &token("app", LATER))]);
+        server
+            .mock("GET", "/api/v1/comments/7/link-preview")
+            .with_status(404)
+            .with_body(r#"{"error":"not_found","message":"Not Found"}"#)
+            .create();
+        server
+            .mock("GET", "/api/v1/comments/8/link-preview")
+            .with_body("<!doctype html><title>Nestodo</title>")
+            .create();
+        server
+            .mock("GET", "/api/v1/comments/9/link-preview")
+            .with_body(r#"{"preview":{"title":"Ten tips"}}"#)
+            .create();
+        let client = signed_in(&server, &store).unwrap();
+
+        for comment in [7, 8, 9] {
+            let result = client.link_preview(comment);
+            assert!(
+                matches!(result, Err(Error::Server { .. })),
+                "{comment}: {result:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_preview_whose_link_is_not_a_web_page_is_dropped_so_clicking_the_card_cannot_run_a_script_or_open_another_app()
+     {
+        let mut server = Server::new();
+        let store = store_with(&[(Kind::App, &token("app", LATER))]);
+        for (comment, url) in [
+            (7, "javascript:alert(1)"),
+            (8, "file:///Applications/Calculator.app"),
+            (9, "mailto:kim@example.com"),
+        ] {
+            server
+                .mock(
+                    "GET",
+                    format!("/api/v1/comments/{comment}/link-preview").as_str(),
+                )
+                .with_body(
+                    json!({"preview": {"url": url, "title": "Ten tips", "image": null}})
+                        .to_string(),
+                )
+                .create();
+        }
+        let client = signed_in(&server, &store).unwrap();
+
+        for comment in [7, 8, 9] {
+            assert_eq!(client.link_preview(comment).unwrap(), None, "{comment}");
+        }
+    }
+
+    #[test]
+    fn a_link_preview_picture_downloads_with_the_login_but_only_from_the_same_servers_link_preview_pictures_so_the_linked_site_is_never_contacted()
+     {
+        let mut server = Server::new();
+        let mut other = Server::new();
+        let saved = token("app", LATER);
+        let store = store_with(&[(Kind::App, &saved)]);
+        let image = vec![0x89, b'P', b'N', b'G', 0, 1, 2, 255];
+        let get = server
+            .mock("GET", PREVIEW_PICTURE)
+            .match_header("cf-access-token", saved.as_str())
+            .with_header("content-type", "image/png")
+            .with_body(image.clone())
+            .create();
+        let elsewhere = other.mock("GET", Matcher::Any).expect(0).create();
+        let not_pictures = server
+            .mock(
+                "GET",
+                Matcher::Regex("^/api/v1/(todos|comment-images)".into()),
+            )
+            .expect(0)
+            .create();
+        let client = signed_in(&server, &store).unwrap();
+
+        assert_eq!(client.link_preview_image(PREVIEW_PICTURE).unwrap(), image);
+        for refused in [
+            format!("{}{PREVIEW_PICTURE}", other.url()),
+            "https://example.com/og-image.png".into(),
+            "/api/v1/comment-images/c3".into(),
+            "/api/v1/link-preview-images/../todos".into(),
+        ] {
+            assert!(
+                matches!(client.link_preview_image(&refused), Err(Error::Invalid(_))),
+                "{refused}"
+            );
+        }
+        get.assert();
+        elsewhere.assert();
+        not_pictures.assert();
     }
 }

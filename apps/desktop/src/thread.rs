@@ -4,6 +4,7 @@ use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use serde::{Deserialize, Deserializer};
 
 pub const MAX_COMMENT_IMAGES: usize = 4;
+const PREVIEWED_SCHEME: &str = "https://";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -42,6 +43,20 @@ fn utc<'de, D: Deserializer<'de>>(deserializer: D) -> Result<DateTime<Utc>, D::E
 pub struct CommentImage {
     pub id: String,
     pub url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct LinkPreview {
+    pub url: String,
+    pub title: Option<String>,
+    pub image: Option<String>,
+}
+
+#[must_use]
+pub fn may_have_link(body: &str) -> bool {
+    body.as_bytes()
+        .windows(PREVIEWED_SCHEME.len())
+        .any(|part| part.eq_ignore_ascii_case(PREVIEWED_SCHEME.as_bytes()))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -254,6 +269,17 @@ mod tests {
             .collect();
         assert_eq!(ids, ["b2", "a1"]);
         assert_eq!(comment.images[0].url, "/api/v1/comment-images/b2");
+    }
+
+    #[test]
+    fn only_a_comment_with_an_https_address_in_any_case_may_have_a_card_so_the_others_never_ask_the_server()
+     {
+        assert!(may_have_link("read https://example.com/article later"));
+        assert!(may_have_link("see [the form](HTTPS://Example.com/form)"));
+        assert!(!may_have_link("http://example.com/plain"));
+        assert!(!may_have_link("call the dentist at example.com"));
+        assert!(!may_have_link("https:/example.com"));
+        assert!(!may_have_link(""));
     }
 
     #[test]

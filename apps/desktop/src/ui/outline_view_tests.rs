@@ -3731,3 +3731,183 @@ fn pictures_waiting_to_be_posted_stay_with_their_own_todo_when_the_pane_switches
     open_comments_on(&view, cx, "Bread");
     assert_eq!(uploaded(&view, cx), ids);
 }
+
+const ARTICLE: &str = "https://example.com/article";
+
+#[gpui::test]
+fn a_comment_whose_link_is_an_https_page_shows_its_card_between_the_text_and_the_pictures_and_clicking_it_opens_the_link(
+    cx: &mut TestAppContext,
+) {
+    let long_title = "Ten tips for a tidy desk that stays tidy all year ".repeat(6);
+    let server = Arc::new(
+        FakeServer::with(vec![
+            seed("Reading").comment_with_pictures("read https://example.com/article later", 1),
+        ])
+        .with_page(ARTICLE, Some(&long_title), Some(png(120, 60))),
+    );
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Reading");
+
+    let text = drawn(cx, "comment-text-1-1");
+    let card = drawn(cx, "link-card-1");
+    let pictures = drawn(cx, "picture-comment-1-0");
+    assert!(
+        text.bottom() <= card.top(),
+        "{card:?} is not under {text:?}"
+    );
+    assert!(
+        card.bottom() <= pictures.top(),
+        "{card:?} is not above {pictures:?}"
+    );
+    let thumbnail = drawn(cx, "link-card-1-picture");
+    assert_eq!(thumbnail.size, size(px(96.), px(64.)));
+    assert!(cx.debug_bounds("link-card-1-image").is_some());
+    assert_eq!(drawn(cx, "link-card-1-title").size.height, px(36.));
+    assert_eq!(drawn(cx, "link-card-1-host").size.height, px(16.));
+    assert_eq!(server.page_picture_downloads(), 1);
+
+    click_on(cx, "link-card-1");
+    assert_eq!(cx.opened_url().as_deref(), Some(ARTICLE));
+}
+
+#[gpui::test]
+fn only_a_comment_with_an_https_link_asks_the_server_for_a_card_and_only_once_however_often_the_comments_open(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(
+        FakeServer::with(vec![
+            seed("Reading")
+                .comment("call the dentist")
+                .comment("http://example.com/plain")
+                .comment("read https://example.com/article later"),
+            seed("Trip"),
+        ])
+        .with_page(ARTICLE, Some("Ten tips"), None),
+    );
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Reading");
+
+    assert_eq!(server.link_preview_asks(), [3]);
+    assert!(cx.debug_bounds("link-card-1").is_none());
+    assert!(cx.debug_bounds("link-card-2").is_none());
+    assert!(cx.debug_bounds("link-card-3").is_some());
+    assert!(cx.debug_bounds("link-card-3-picture").is_none());
+
+    view.update(cx, OutlineView::refresh_thread);
+    settle(cx);
+    open_comments_on(&view, cx, "Trip");
+    open_comments_on(&view, cx, "Reading");
+
+    assert_eq!(server.link_preview_asks(), [3]);
+    assert!(cx.debug_bounds("link-card-3").is_some());
+}
+
+#[gpui::test]
+fn a_link_posted_from_the_app_gets_its_card_once_the_server_has_the_comment(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(FakeServer::with(vec![seed("Reading")]).with_page(
+        ARTICLE,
+        Some("Ten tips"),
+        None,
+    ));
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Reading");
+
+    cx.simulate_input("read https://example.com/article later");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+
+    assert_eq!(server.link_preview_asks(), [1]);
+    assert!(cx.debug_bounds("link-card-1").is_some());
+}
+
+#[gpui::test]
+fn a_comment_being_edited_shows_no_card_and_the_link_saved_in_its_place_gets_a_card_of_its_own(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(
+        FakeServer::with(vec![
+            seed("Reading").comment("read https://example.com/article later"),
+        ])
+        .with_page(ARTICLE, Some("Ten tips"), None)
+        .with_page("https://example.org/recipe", Some("Curry"), None),
+    );
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Reading");
+    assert!(cx.debug_bounds("link-card-1").is_some());
+
+    click_on(cx, "edit-comment-1");
+    settle(cx);
+    assert!(cx.debug_bounds("link-card-1").is_none());
+
+    cx.simulate_keystrokes("cmd-a backspace");
+    cx.simulate_input("cook https://example.org/recipe tonight");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+
+    assert_eq!(server.link_preview_asks(), [1, 1]);
+    click_on(cx, "link-card-1");
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://example.org/recipe")
+    );
+}
+
+#[gpui::test]
+fn a_comment_is_not_asked_about_while_it_is_being_edited_and_is_asked_about_once_the_edit_is_cancelled(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(
+        FakeServer::with(vec![
+            seed("Reading").comment("read https://example.com/article later"),
+        ])
+        .with_page(ARTICLE, Some("Ten tips"), None),
+    );
+    server.fail_link_previews(true);
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Reading");
+    server.fail_link_previews(false);
+
+    click_on(cx, "edit-comment-1");
+    view.update(cx, OutlineView::refresh_thread);
+    settle(cx);
+    assert_eq!(server.link_preview_asks(), [1]);
+
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(server.link_preview_asks(), [1, 1]);
+    assert!(cx.debug_bounds("link-card-1").is_some());
+}
+
+#[gpui::test]
+fn a_server_without_link_previews_leaves_the_comment_as_it_was_with_no_error_and_is_asked_again_the_next_time_the_comments_open(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(
+        FakeServer::with(vec![
+            seed("Reading").comment("read https://example.com/article later"),
+            seed("Trip"),
+        ])
+        .with_page(ARTICLE, Some("Ten tips"), None),
+    );
+    server.fail_link_previews(true);
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Reading");
+
+    assert_eq!(server.link_preview_asks(), [1]);
+    assert!(cx.debug_bounds("link-card-1").is_none());
+    assert!(cx.debug_bounds("retry-comments").is_none());
+    assert_eq!(problem(&view, cx), None);
+    assert_eq!(
+        log(&view, cx),
+        ["Created", "read https://example.com/article later"]
+    );
+
+    server.fail_link_previews(false);
+    open_comments_on(&view, cx, "Trip");
+    open_comments_on(&view, cx, "Reading");
+
+    assert_eq!(server.link_preview_asks(), [1, 1]);
+    assert!(cx.debug_bounds("link-card-1").is_some());
+}
