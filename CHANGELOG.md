@@ -1,5 +1,20 @@
 # Changelog
 
+## [v0.18.1](https://github.com/yagipass/nestodo/compare/v0.18.0...v0.18.1) - 2026-12-07
+
+### Web
+- feat(web): offer Undo naming the todo right after marking it done by @yagipass in https://github.com/yagipass/nestodo/pull/279
+- feat(web): move the email from the account menu to Settings by @yagipass in https://github.com/yagipass/nestodo/pull/285
+### Android
+- feat(android): offer Undo naming the todo right after marking it done by @yagipass in https://github.com/yagipass/nestodo/pull/281
+- feat(android): move the email from the account menu to Settings by @yagipass in https://github.com/yagipass/nestodo/pull/287
+### Desktop
+- feat(desktop): offer Undo naming the todo right after marking it done by @yagipass in https://github.com/yagipass/nestodo/pull/280
+- feat(desktop): move the email from the account menu to Settings by @yagipass in https://github.com/yagipass/nestodo/pull/286
+### Maintenance
+- build(nix): install pnpm 12.26.0 from its release binaries by @yagipass in https://github.com/yagipass/nestodo/pull/273
+- ci: update pnpm weekly with a pull request from a GitHub App by @yagipass in https://github.com/yagipass/nestodo/pull/274
+
 ## [v0.18.0](https://github.com/yagipass/nestodo/compare/v0.17.3...v0.18.0) - 2026-12-07
 
 ### Web
