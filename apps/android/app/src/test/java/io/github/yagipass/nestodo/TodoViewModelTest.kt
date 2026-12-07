@@ -456,6 +456,97 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `marking a todo done offers Undo under its title, so a todo that vanished from a list hiding completed rows is named and comes back at once`() {
+        val viewModel = viewModel()
+        viewModel.toggleShowCompleted()
+        viewModel.select(4, 0)
+        viewModel.toggleCompleted()
+        assertEquals(listOf("Groceries", "  Milk", "  Eggs"), viewModel.outline())
+        val notice = viewModel.state.value.notice!!
+        assertEquals("Dentist", notice.text)
+
+        viewModel.noticeShown(notice.id)
+        notice.undo!!.invoke()
+
+        assertEquals(original, viewModel.outline())
+        assertEquals(Caret(4, 0), viewModel.state.value.caret)
+        assertEquals(listOf("PATCH 4 completed true", "PATCH 4 completed false"), repository.calls)
+    }
+
+    @Test
+    fun `Undo offered after answering the question reopens only the todos that completion took along`() {
+        repository.todos =
+            listOf(groceries, milk, eggs.copy(completedAt = "2026-11-12 18:00:00"), dentist)
+        val viewModel = viewModel()
+        viewModel.select(1, 3)
+        viewModel.toggleCompleted()
+        viewModel.confirmComplete()
+
+        viewModel.state.value.notice!!.undo!!.invoke()
+
+        assertEquals(
+            listOf("PATCH 1 completed true", "PATCH 1 completed false", "PATCH 2 completed false"),
+            repository.calls,
+        )
+        assertEquals(listOf(3L), repository.todos.filter { it.completed }.map { it.id })
+    }
+
+    @Test
+    fun `the Undo offer goes away with the next edit, so it can never take back something other than the completion`() {
+        val viewModel = viewModel()
+        viewModel.select(4, 0)
+        viewModel.toggleCompleted()
+        assertNotNull(viewModel.state.value.notice?.undo)
+
+        viewModel.setTitle(1, "Shopping")
+
+        assertNull(viewModel.state.value.notice)
+    }
+
+    @Test
+    fun `Undo in the toolbar takes the offer away too, since the completion it offered to undo is already undone`() {
+        val viewModel = viewModel()
+        viewModel.select(4, 0)
+        viewModel.toggleCompleted()
+
+        viewModel.undo()
+
+        assertNull(viewModel.state.value.notice)
+        assertEquals(listOf("PATCH 4 completed true", "PATCH 4 completed false"), repository.calls)
+    }
+
+    @Test
+    fun `reopening a todo offers no Undo, and neither does finishing one from its log, which has its own Reopen`() {
+        val viewModel = viewModel()
+        viewModel.select(4, 0)
+        viewModel.toggleCompleted()
+        viewModel.toggleCompleted()
+        assertNull(viewModel.state.value.notice)
+
+        viewModel.openComments(4)
+        viewModel.finishTodo("")
+
+        assertTrue(viewModel.state.value.outline[4]!!.completed)
+        assertNull(viewModel.state.value.notice)
+    }
+
+    @Test
+    fun `the Undo offer outlives a refresh that changes nothing but not a change from another device, which clears Undo`() {
+        val viewModel = viewModel()
+        viewModel.select(4, 0)
+        viewModel.toggleCompleted()
+        viewModel.onForeground()
+        assertNotNull(viewModel.state.value.notice?.undo)
+        repository.todos =
+            repository.todos.map { if (it.id == 1L) it.copy(title = "Shopping") else it }
+
+        viewModel.onForeground()
+
+        assertNull(viewModel.state.value.notice)
+        assertFalse(viewModel.state.value.canUndo)
+    }
+
+    @Test
     fun `hidden completed rows stay hidden when the app is closed and opened again`() {
         repository.todos = listOf(groceries, milk, eggs, dentist.copy(completedAt = "2026-10-26"))
         viewModel().toggleShowCompleted()
@@ -2377,7 +2468,7 @@ class TodoViewModelTest {
         )
         assertEquals(listOf("Groceries", "  Milk, oat", "  Eggs"), viewModel.outline())
         assertTrue(viewModel.state.value.rows[2].completed)
-        assertNull(viewModel.state.value.notice)
+        assertNotNull(viewModel.state.value.notice?.undo)
         assertTrue(viewModel.state.value.canUndo)
     }
 

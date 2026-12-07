@@ -18,14 +18,18 @@ fun NestodoApp(viewModel: TodoViewModel, openInBrowser: (String) -> Unit) {
     LaunchedEffect(state.notice) {
         val notice = state.notice ?: return@LaunchedEffect
         val result =
-            snackbar.showSnackbar(
-                message = notice.text,
-                actionLabel = if (notice.retry != null) "Retry" else null,
-                duration =
-                    if (notice.retry != null) SnackbarDuration.Long else SnackbarDuration.Short,
-            )
+            if (notice.undo != null) {
+                snackbar.showSnackbar(UndoVisuals(notice.text.ifEmpty { "Untitled" }))
+            } else {
+                snackbar.showSnackbar(
+                    message = notice.text,
+                    actionLabel = if (notice.retry != null) "Retry" else null,
+                    duration =
+                        if (notice.retry != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+            }
         viewModel.noticeShown(notice.id)
-        if (result == SnackbarResult.ActionPerformed) notice.retry?.invoke()
+        if (result == SnackbarResult.ActionPerformed) (notice.undo ?: notice.retry)?.invoke()
     }
 
     if (state.starting) return
