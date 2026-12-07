@@ -12,6 +12,7 @@ import {
 import { base64Of, commentImageFrom } from "./avatar-image";
 import { MAX_COMMENT_IMAGES, type CommentImage } from "./comment-images";
 import { Icon } from "./icons";
+import type { LinkPreview } from "./link-previews";
 import { problemOf } from "./problem";
 import type { Sync } from "./sync";
 import {
@@ -23,6 +24,7 @@ import {
   type Entry,
   type TimelineItem,
 } from "./thread";
+import { linkLabel } from "./title";
 import { Tokens } from "./tokens";
 import { MAX_COMMENT_LENGTH } from "./todos";
 
@@ -100,6 +102,64 @@ async function uploadCommentImage(file: Blob) {
   }).catch(() => null);
   if (!res?.ok) throw new Error(await problemOf(res, "Could not add the image."));
   return ((await res.json()) as { image: CommentImage }).image;
+}
+
+const linkPreviews = new Map<string, Promise<LinkPreview | null>>();
+
+function mayHaveLink(body: string) {
+  return /https:\/\//i.test(body);
+}
+
+function linkPreviewOf(id: number, body: string) {
+  const key = `${id}\n${body}`;
+  let preview = linkPreviews.get(key);
+  if (!preview) {
+    preview = fetch(`/api/v1/comments/${id}/link-preview`, {
+      headers: { Accept: "application/json" },
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`link preview failed with ${res.status}`);
+        return ((await res.json()) as { preview: LinkPreview | null }).preview;
+      })
+      .catch(() => {
+        linkPreviews.delete(key);
+        return null;
+      });
+    linkPreviews.set(key, preview);
+  }
+  return preview;
+}
+
+function LinkCard({ id, body }: { id: number; body: string }) {
+  const key = `${id}\n${body}`;
+  const [loaded, setLoaded] = useState<{ key: string; preview: LinkPreview | null } | null>(null);
+
+  useEffect(() => {
+    let gone = false;
+    linkPreviewOf(id, body).then(
+      (preview) => {
+        if (!gone) setLoaded({ key: `${id}\n${body}`, preview });
+      },
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [id, body]);
+
+  const preview = loaded?.key === key ? loaded.preview : null;
+  if (!preview) return null;
+  return (
+    <a className="link-card" href={preview.url} target="_blank" rel="noreferrer">
+      {preview.image && (
+        <img className="link-card-image" src={preview.image} alt="" loading="lazy" />
+      )}
+      <span className="link-card-text">
+        {preview.title && <span className="link-card-title">{preview.title}</span>}
+        <span className="link-card-host">{linkLabel(preview.url)}</span>
+      </span>
+    </a>
+  );
 }
 
 function imageFiles(files: FileList) {
@@ -249,6 +309,7 @@ export function ThreadPane({
   );
   const [deleting, setDeleting] = useState<Comment | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  const [saving, setSaving] = useState<ReadonlySet<number>>(() => new Set());
   const [problem, setProblem] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const list = useRef<HTMLOListElement>(null);
@@ -455,18 +516,23 @@ export function ThreadPane({
         ) ?? null,
     );
     mutations.current += 1;
-    sync.editComment(id, body).then(
-      (comment) => {
-        mutations.current += 1;
-        setItems(
-          (current) =>
-            current?.map((item) =>
-              item.type === "comment" && item.id === id ? { type: "comment", ...comment } : item,
-            ) ?? null,
-        );
-      },
-      () => {},
-    );
+    setSaving((current) => new Set(current).add(id));
+    const saved = () =>
+      setSaving((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+    sync.editComment(id, body).then((comment) => {
+      mutations.current += 1;
+      setItems(
+        (current) =>
+          current?.map((item) =>
+            item.type === "comment" && item.id === id ? { type: "comment", ...comment } : item,
+          ) ?? null,
+      );
+      saved();
+    }, saved);
   }
 
   function remove(comment: Comment) {
@@ -650,6 +716,9 @@ export function ThreadPane({
                         </div>
                       ) : (
                         entry.body !== "" && <Body text={entry.body} query={query} view={view} />
+                      )}
+                      {!edit && !saving.has(entry.id) && mayHaveLink(entry.body) && (
+                        <LinkCard id={entry.id} body={entry.body} />
                       )}
                       <CommentImages
                         urls={entry.images.map((image) => image.url)}

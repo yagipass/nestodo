@@ -142,6 +142,17 @@ export function storedComments(email: string) {
   }
 }
 
+export function ageLinkPreviewDirectly(commentId: number, hours: number) {
+  const database = localDatabase({ readOnly: false });
+  try {
+    database
+      .prepare("UPDATE link_previews SET fetched_at = datetime(fetched_at, ?) WHERE comment_id = ?")
+      .run(`-${hours} hours`, commentId);
+  } finally {
+    database.close();
+  }
+}
+
 export function storedObjectKeys(prefix: string) {
   const dir = join(stateDir, "v3", "r2", "miniflare-R2BucketObject");
   return readdirSync(dir)
