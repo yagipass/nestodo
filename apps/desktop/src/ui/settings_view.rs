@@ -1244,7 +1244,9 @@ impl SettingsView {
                 .child(
                     text_button("choose-avatar", "Choose image", false, !busy, &colors).when(
                         !busy,
-                        |button| button.on_click(cx.listener(|this, _, _, cx| this.choose_image(cx))),
+                        |button| {
+                            button.on_click(cx.listener(|this, _, _, cx| this.choose_image(cx)))
+                        },
                     ),
                 )
                 .when(has_avatar, |row| {
@@ -1252,15 +1254,27 @@ impl SettingsView {
                         text_button("remove-avatar", "Remove", true, !busy, &colors).when(
                             !busy,
                             |button| {
-                                button.on_click(
-                                    cx.listener(|this, _, _, cx| this.remove_avatar(cx)),
-                                )
+                                button
+                                    .on_click(cx.listener(|this, _, _, cx| this.remove_avatar(cx)))
                             },
                         ),
                     )
                 }),
         )
         .children(form.error("image").map(|error| problem(error, &colors)))
+        .children(form.profile.as_ref().map(|profile| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(label("Email"))
+                .child(
+                    div()
+                        .debug_selector(|| "profile-email".into())
+                        .text_size(px(14.))
+                        .child(profile.email.clone()),
+                )
+        }))
         .child(
             div()
                 .key_context("ProfileForm")
@@ -1277,16 +1291,18 @@ impl SettingsView {
                         .child(field_box(&form.name, name_error.is_some(), &colors))
                         .child(pill("save-profile", "Save", !busy, &colors).when(
                             !busy,
-                            |button| button.on_click(cx.listener(|this, _, _, cx| this.save_name(cx))),
+                            |button| {
+                                button.on_click(cx.listener(|this, _, _, cx| this.save_name(cx)))
+                            },
                         )),
                 )
-                .children(name_error.map(|error| problem(error, &colors)))
-                .child(note(
-                    "Shown instead of your email address. Leave it blank to show the email address.",
-                    &colors,
-                )),
+                .children(name_error.map(|error| problem(error, &colors))),
         )
-        .children(form.failure.clone().map(|failure| problem(failure, &colors)))
+        .children(
+            form.failure
+                .clone()
+                .map(|failure| problem(failure, &colors)),
+        )
         .into_any_element()
     }
 
@@ -2158,12 +2174,9 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_name_typed_in_settings_is_saved_and_handed_to_the_window_so_the_account_menu_shows_it(
-        cx: &mut TestAppContext,
-    ) {
+    fn a_name_typed_in_settings_is_saved_and_shown_as_the_server_keeps_it(cx: &mut TestAppContext) {
         let server = Server::with(None);
         let (view, cx) = open(cx, server.clone());
-        let seen = handed_to_window(&view, cx);
 
         type_name(&view, cx, "  Kim ");
         cx.simulate_keystrokes("enter");
@@ -2172,12 +2185,15 @@ mod tests {
         assert_eq!(server.state().names, ["  Kim "]);
         let shown = view.read_with(cx, |view, cx| view.profile.name.read(cx).text().to_string());
         assert_eq!(shown, "Kim");
-        assert_eq!(
-            seen.borrow()
-                .last()
-                .map(|(profile, _)| profile.name.clone()),
-            Some(Some("Kim".to_string()))
-        );
+    }
+
+    #[gpui::test]
+    fn the_profile_shows_the_signed_in_email_address_now_that_the_account_menu_does_not(
+        cx: &mut TestAppContext,
+    ) {
+        let (_view, cx) = open(cx, Server::with(None));
+
+        assert!(cx.debug_bounds("profile-email").is_some());
     }
 
     #[gpui::test]

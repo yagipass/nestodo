@@ -82,10 +82,6 @@ impl Session {
         (url.host_str() == Some(self.app.hostname.as_str())).then(|| self.token())
     }
 
-    pub fn email(&self) -> Option<String> {
-        AccessToken::parse(&self.token())?.email
-    }
-
     pub fn refresh(
         &self,
         http: &Http,
