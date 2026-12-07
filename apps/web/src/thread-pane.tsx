@@ -309,7 +309,7 @@ export function ThreadPane({
   );
   const [deleting, setDeleting] = useState<Comment | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
-  const [saving, setSaving] = useState<ReadonlySet<number>>(() => new Set());
+  const [saving, setSaving] = useState<ReadonlyMap<number, number>>(() => new Map());
   const [problem, setProblem] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const list = useRef<HTMLOListElement>(null);
@@ -516,23 +516,28 @@ export function ThreadPane({
         ) ?? null,
     );
     mutations.current += 1;
-    setSaving((current) => new Set(current).add(id));
-    const saved = () =>
+    const pending = (change: number) =>
       setSaving((current) => {
-        const next = new Set(current);
-        next.delete(id);
+        const next = new Map(current);
+        const left = (next.get(id) ?? 0) + change;
+        if (left === 0) next.delete(id);
+        else next.set(id, left);
         return next;
       });
-    sync.editComment(id, body).then((comment) => {
-      mutations.current += 1;
-      setItems(
-        (current) =>
-          current?.map((item) =>
-            item.type === "comment" && item.id === id ? { type: "comment", ...comment } : item,
-          ) ?? null,
-      );
-      saved();
-    }, saved);
+    pending(1);
+    sync.editComment(id, body).then(
+      (comment) => {
+        mutations.current += 1;
+        setItems(
+          (current) =>
+            current?.map((item) =>
+              item.type === "comment" && item.id === id ? { type: "comment", ...comment } : item,
+            ) ?? null,
+        );
+        pending(-1);
+      },
+      () => pending(-1),
+    );
   }
 
   function remove(comment: Comment) {
