@@ -3219,7 +3219,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `a profile that fails to load keeps the email and the generic icon without a message, because the outline still works`() {
+    fun `a profile that fails to load leaves the generic icon without a message, because the outline still works`() {
         repository.profileFailure = IOException("offline")
 
         val state = viewModel().state.value
@@ -3325,7 +3325,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `a saved name is shown as the server keeps it, in the field and the account menu at once`() {
+    fun `a saved name is shown as the server keeps it, in the field and the profile at once`() {
         val viewModel = viewModel()
         viewModel.openSettings()
         viewModel.changeName("  Kim  ")

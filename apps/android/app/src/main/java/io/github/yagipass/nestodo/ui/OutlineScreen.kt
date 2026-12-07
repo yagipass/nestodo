@@ -69,7 +69,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -255,10 +254,8 @@ fun OutlineScreen(
                         Icon(NestodoIcons.Completed, contentDescription = "Show completed")
                     }
                     AccountMenu(
-                        name = state.profile?.name,
-                        email = state.email ?: state.profile?.email,
                         avatar = state.avatar,
-                        server = state.server,
+                        canSignOut = (state.email ?: state.profile?.email) != null,
                         enabled = state.auth == AuthState.SignedIn,
                         onStats = viewModel::openStats,
                         onSettings = viewModel::openSettings,
@@ -594,10 +591,8 @@ internal fun NoMatches() {
 
 @Composable
 private fun AccountMenu(
-    name: String?,
-    email: String?,
     avatar: Avatar?,
-    server: String?,
+    canSignOut: Boolean,
     enabled: Boolean,
     onStats: () -> Unit,
     onSettings: () -> Unit,
@@ -614,20 +609,6 @@ private fun AccountMenu(
             shape = RoundedCornerShape(14.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         ) {
-            if (name != null) {
-                DropdownMenuItem(
-                    text = { Text(name, fontWeight = FontWeight.Medium) },
-                    onClick = {},
-                    enabled = false,
-                    colors =
-                        MenuDefaults.itemColors(
-                            disabledTextColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                )
-            }
-            listOfNotNull(email, server).forEach {
-                DropdownMenuItem(text = { Text(it) }, onClick = {}, enabled = false)
-            }
             DropdownMenuItem(
                 text = { Text("Stats") },
                 onClick = {
@@ -642,7 +623,7 @@ private fun AccountMenu(
                     onSettings()
                 },
             )
-            if (email != null) {
+            if (canSignOut) {
                 DropdownMenuItem(
                     text = { Text("Sign out") },
                     onClick = {
