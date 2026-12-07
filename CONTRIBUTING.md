@@ -7,7 +7,7 @@ I develop Nestodo for my family and do not take issues or pull requests from oth
 Install [Nix](https://nixos.org/) with flakes and [direnv](https://direnv.net/), then run `direnv allow` at the repo root, in `apps/cli`, in `apps/desktop` and in `apps/android`. Each directory loads its dev shell from `flake.nix` and installs the git hooks. Without direnv, use `nix develop`, `nix develop .#cli` or `nix develop .#android`.
 
 - The root shell provides Node.js and pnpm. Run `pnpm install` at the root.
-- pnpm in nixpkgs lags behind, so `nix/pnpm.nix` installs the official release binaries at the version of `packageManager` in `package.json`. To change the version, edit `packageManager` and replace each hash in `nix/pnpm.nix` with the one `nix store prefetch-file https://github.com/pnpm/pnpm/releases/download/v<version>/pnpm-<asset>.tar.gz` prints.
+- pnpm in nixpkgs lags behind, so `nix/pnpm.nix` installs the official release binaries at the version of `packageManager` in `package.json`. Every Monday, `pnpm.yml` opens a pull request that moves it to the newest release that is 7 days old. To move to another version now, run **Update pnpm** under **Actions** with that version.
 - The `cli` shell provides the Rust toolchain. `apps/desktop` uses it too.
 - The `android` shell provides the Android SDK, the emulator (on Apple silicon) and JDK 25, and writes the SDK path to `apps/android/local.properties`. Without direnv, run Gradle from `apps/android` as `nix develop ../..#android -c ./gradlew ...`.
 
@@ -113,4 +113,4 @@ Pictures members upload, such as profile pictures, are kept in the R2 bucket `ne
 
 The repository settings, labels, merge options, and Actions permissions are managed with [gh-infra](https://github.com/babarot/gh-infra) in `.github/infra.yml`. To change them, edit the file, review the difference with `gh infra plan .github/infra.yml`, and apply it with `gh infra apply .github/infra.yml`. Applying needs admin access to the repository.
 
-gh-infra creates the `Cachix` and `Cloudflare` environments and limits them to `main`, but does not manage secrets or variables. Set them on GitHub, in **Environments** under the repository's **Settings**. The `Cachix` environment needs the secret `CACHIX_AUTH_TOKEN`, a token that can push to the `nestodo` Cachix cache.
+gh-infra creates the `Cachix`, `Cloudflare` and `Update` environments and limits them to `main`, but does not manage secrets or variables. Set them on GitHub, in **Environments** under the repository's **Settings**. The `Cachix` environment needs the secret `CACHIX_AUTH_TOKEN`, a token that can push to the `nestodo` Cachix cache. The `Update` environment needs the secrets `UPDATE_APP_CLIENT_ID` and `UPDATE_APP_PRIVATE_KEY`, the client ID and a private key of a GitHub App installed on the repository with read and write access to contents and pull requests. `pnpm.yml` opens its pull requests as that App, so that CI runs on them.
