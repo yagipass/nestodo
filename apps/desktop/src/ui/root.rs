@@ -982,13 +982,7 @@ impl Root {
         }
     }
 
-    fn render_menu(
-        &mut self,
-        name: Option<String>,
-        email: Option<String>,
-        page: Page,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn render_menu(&mut self, page: Page, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme(cx);
         let protected =
             matches!(&self.screen, Screen::Ready(workspace) if workspace.client.is_protected());
@@ -1016,7 +1010,6 @@ impl Root {
         };
         let separator = || div().h(px(1.)).mx(px(6.)).my(px(4.)).bg(colors.border);
         let account_bounds = self.account_bounds.clone();
-        let named = name.is_some();
         deferred(
             div()
                 .id("account-menu")
@@ -1045,41 +1038,6 @@ impl Root {
                         }
                     }),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .px(px(10.))
-                        .py(px(8.))
-                        .text_size(px(14.))
-                        .text_color(colors.text)
-                        .when_some(name, |header, name| {
-                            header.child(
-                                div()
-                                    .debug_selector(|| "account-name".into())
-                                    .truncate()
-                                    .child(name),
-                            )
-                        })
-                        .children(email.map(|email| {
-                            div()
-                                .debug_selector(|| "account-email".into())
-                                .truncate()
-                                .when(named, |line| {
-                                    line.text_size(px(12.)).text_color(colors.muted)
-                                })
-                                .child(email)
-                        }))
-                        .children(self.base.as_ref().map(|base| {
-                            div()
-                                .truncate()
-                                .text_size(px(12.))
-                                .text_color(colors.muted)
-                                .child(api::label(base))
-                        })),
-                )
-                .child(separator())
                 .child(
                     item("menu-stats", Icon::Stats, "Stats", page == Page::Stats).on_click(
                         cx.listener(|this, _, window, cx| this.show_page(Page::Stats, window, cx)),
@@ -1155,19 +1113,11 @@ impl Root {
             return bar.into_any_element();
         };
         let page = workspace.page;
-        let profile = workspace.profile.clone();
-        let email = profile
-            .as_ref()
-            .map(|profile| profile.email.clone())
-            .or_else(|| workspace.client.email());
-        let name = profile.and_then(|profile| profile.name);
         let avatar = workspace.avatar.clone();
         let outline = workspace.outline.clone();
         let tools = (page == Page::Todos)
             .then(|| outline.update(cx, |outline, cx| outline.render_tools(window, cx)));
-        let menu = self
-            .menu_open
-            .then(|| self.render_menu(name, email, page, cx));
+        let menu = self.menu_open.then(|| self.render_menu(page, cx));
         let bounds = self.account_bounds.clone();
         let open = self.menu_open;
         let named = window.viewport_size().width >= px(NAMED_TITLE_BAR_WIDTH);
@@ -1972,25 +1922,27 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_slow_first_profile_answer_does_not_undo_a_name_just_saved_in_settings(
+    fn a_slow_first_profile_answer_does_not_undo_a_picture_just_chosen_in_settings(
         cx: &mut TestAppContext,
     ) {
         let server = refusing_saves();
         let prefs = TempDir::new();
         let (root, _, cx) = open(cx, &server, &prefs);
         cx.run_until_parked();
+        let url = "/api/v1/avatars/chosen".to_string();
+        let chosen = Avatar::of(url.clone(), crate::ui::fake_backend::png(4, 4)).unwrap();
         let saved = Profile {
             email: "kim@example.com".into(),
-            name: Some("Kim".into()),
-            avatar_url: None,
+            name: None,
+            avatar_url: Some(url.clone()),
         };
         let stale = Profile {
-            name: None,
+            avatar_url: None,
             ..saved.clone()
         };
 
         root.update(cx, |root, cx| {
-            root.follow_profile(saved, None, cx);
+            root.follow_profile(saved, Some(chosen), cx);
             let Screen::Ready(workspace) = &root.screen else {
                 panic!("the workspace did not open");
             };
@@ -1999,33 +1951,10 @@ mod tests {
         });
 
         let shown = root.read_with(cx, |root, _| match &root.screen {
-            Screen::Ready(workspace) => workspace
-                .profile
-                .as_ref()
-                .and_then(|profile| profile.name.clone()),
+            Screen::Ready(workspace) => workspace.avatar.as_ref().map(|avatar| avatar.url.clone()),
             _ => None,
         });
-        assert_eq!(shown.as_deref(), Some("Kim"));
-    }
-
-    #[gpui::test]
-    fn the_account_menu_shows_the_name_set_on_any_device_once_the_window_opens(
-        cx: &mut TestAppContext,
-    ) {
-        let mut server = refusing_saves();
-        let profile = server
-            .mock("GET", "/api/v1/profile")
-            .with_body(r#"{"email":"kim@example.com","name":"Kim","avatarUrl":null}"#)
-            .create();
-        let prefs = TempDir::new();
-        let (root, _, cx) = open(cx, &server, &prefs);
-        cx.run_until_parked();
-
-        root.update_in(cx, Root::toggle_menu);
-        cx.run_until_parked();
-
-        profile.assert();
-        assert!(cx.debug_bounds("account-name").is_some());
+        assert_eq!(shown, Some(url));
     }
 
     #[gpui::test]
@@ -2051,7 +1980,6 @@ mod tests {
             );
         });
         assert!(cx.debug_bounds("account").is_some());
-        assert!(cx.debug_bounds("account-name").is_none());
     }
 
     fn account_usage(server: &mut ServerGuard, analytics: &str) {

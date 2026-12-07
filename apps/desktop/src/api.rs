@@ -127,10 +127,6 @@ impl Client {
         }
     }
 
-    pub fn email(&self) -> Option<String> {
-        self.session.as_ref()?.email()
-    }
-
     pub fn is_protected(&self) -> bool {
         self.session.is_some()
     }
@@ -840,29 +836,6 @@ mod tests {
     }
 
     #[test]
-    fn reading_the_signed_in_email_does_not_wait_for_a_renewal_so_the_window_keeps_drawing_meanwhile()
-     {
-        let mut server = Server::new();
-        let (stale, fresh) = (token("stale", LATER), token("fresh", LATER));
-        let store = store_with(&[(Kind::App, &stale), (Kind::Org, &token("org", LATER))]);
-        let renewing = slow_exchange_giving(
-            &mut server,
-            &stale,
-            &fresh,
-            std::time::Duration::from_secs(1),
-        );
-        let client = signed_in(&server, &store).unwrap();
-
-        std::thread::scope(|scope| {
-            scope.spawn(|| client.list());
-            renewing.recv().unwrap();
-            let started = std::time::Instant::now();
-            assert_eq!(client.email().as_deref(), Some("stale@example.com"));
-            assert!(started.elapsed() < std::time::Duration::from_millis(500));
-        });
-    }
-
-    #[test]
     fn signing_out_during_a_renewal_waits_for_it_so_the_renewed_token_cannot_bring_the_login_back()
     {
         let mut server = Server::new();
@@ -1145,7 +1118,6 @@ mod tests {
             .create();
 
         assert!(!client.is_protected());
-        assert_eq!(client.email(), None);
         assert_eq!(client.list().unwrap(), []);
         api.assert();
     }
@@ -1173,7 +1145,6 @@ mod tests {
         match Client::resume(Http::new(), base, app(), store, now()).unwrap() {
             Connection::Ready(client) => {
                 assert!(client.is_protected());
-                assert_eq!(client.email().as_deref(), Some("kim@example.com"));
             }
             Connection::SignedOut(_) => panic!("the saved login was not used"),
         }
