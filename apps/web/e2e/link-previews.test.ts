@@ -49,7 +49,9 @@ async function previewOf(member: Session, commentId: number) {
 }
 
 function imageIdOf(preview: LinkPreview | null) {
-  return preview?.image?.split("/").at(-1) ?? "";
+  const id = preview?.image?.split("/").at(-1) ?? "";
+  expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  return id;
 }
 
 function stored(imageId: string) {
