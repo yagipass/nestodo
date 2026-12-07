@@ -33,6 +33,10 @@ const CARD_PICTURE_WIDTH: f32 = 96.;
 const CARD_PICTURE_HEIGHT: f32 = 64.;
 const UPLOAD_FAILED: &str = "Could not add the image.";
 
+pub(super) fn pane_width(window: &Window) -> Pixels {
+    px(PANE_WIDTH).min(window.viewport_size().width / 2.)
+}
+
 pub(super) enum Picked {
     File(PathBuf),
     Pasted(Vec<u8>),
@@ -2215,7 +2219,7 @@ impl OutlineView {
                     ),
             );
 
-        let width = px(PANE_WIDTH).min(window.viewport_size().width / 2.);
+        let width = pane_width(window);
         Some(
             div()
                 .id("thread")

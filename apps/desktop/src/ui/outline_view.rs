@@ -2,13 +2,15 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable, Font, FontWeight, Hsla,
-    Image, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent, NoAction, Pixels,
-    PromptLevel, Radians, ScrollHandle, SharedString, StrikethroughStyle, StyledText, Subscription,
-    Task, TextLayout, TextRun, Transformation, TransformationMatrix, Window, actions, canvas, div,
-    fill, point, prelude::*, px, size,
+    Animation, AnimationExt, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable,
+    Font, FontWeight, Hsla, Image, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseUpEvent, NoAction, Pixels, PromptLevel, Radians, ScrollHandle, SharedString,
+    StrikethroughStyle, StyledText, Subscription, Task, TextLayout, TextRun, Transformation,
+    TransformationMatrix, Window, actions, canvas, div, ease_out_quint, fill, point, prelude::*,
+    px, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -17,8 +19,8 @@ use nestodo_desktop::icon::{ImageIcon, image_id, image_value};
 use nestodo_desktop::outline::{
     END, Focus, Guide, Key, Outline, ROOT, Row, append, caret_in, clear_icon, destinations, guides,
     icon_uses, indent, key_for, merge_into_previous, move_by, move_to, next_hit, open_under,
-    outdent, parent_of, remove, rename, search_hits, set_collapsed, set_comments, set_icon, split,
-    subtree, toggle_done, visible_rows,
+    outdent, parent_of, remove, rename, same_outline, search_hits, set_collapsed, set_comments,
+    set_icon, split, subtree, toggle_done, visible_rows,
 };
 use nestodo_desktop::sync::Sync;
 use nestodo_desktop::thread::LinkPreview;
@@ -180,6 +182,8 @@ pub struct OutlineView {
     asked_icons: HashSet<String>,
     sync: Sync,
     history: UndoHistory,
+    undo_offer: Option<(u64, Key)>,
+    undo_offers: u64,
     counter: u64,
     editing: Option<Key>,
     title_field: Entity<TextField>,
@@ -240,6 +244,8 @@ impl Mirror {
     }
 }
 
+const UNDO_OFFER_TIME: Duration = Duration::from_secs(10);
+const UNDO_OFFER_ROOM: f32 = 560.;
 const THIN: &str = "\u{2009}";
 const ICON_SLOT: &str = "\u{2003}";
 
@@ -437,6 +443,8 @@ impl OutlineView {
             asked_icons: HashSet::new(),
             sync,
             history: UndoHistory::with_clock(move || clock.now().saturating_duration_since(start)),
+            undo_offer: None,
+            undo_offers: 0,
             counter: 0,
             editing: None,
             title_field,
@@ -605,6 +613,7 @@ impl OutlineView {
         if self.sync.failed {
             return false;
         }
+        self.undo_offer = None;
         self.history.record(&self.outline, &change, before);
         self.commit(change, focus, window, cx);
         true
@@ -633,6 +642,7 @@ impl OutlineView {
         if self.sync.failed || self.has_modal() {
             return;
         }
+        self.undo_offer = None;
         if let Some(change) = self.history.undo(&self.outline) {
             self.commit(change, None, window, cx);
         }
@@ -754,16 +764,40 @@ impl OutlineView {
             return;
         }
         let change = toggle_done(&self.outline, key);
-        if self.show_done || !change.outline.item(key).done {
-            let focus = Focus {
+        let done = change.outline.item(key).done;
+        let focus = if self.show_done || !done {
+            Some(Focus {
                 key: key.to_string(),
                 pos,
-            };
-            self.apply(Some(change), Some(focus), before, window, cx);
-            return;
+            })
+        } else {
+            focus_after_leaving(&rows, key, false)
+        };
+        if self.apply(Some(change), focus, before, window, cx) && done {
+            self.offer_undo(key, cx);
         }
-        let next = focus_after_leaving(&rows, key, false);
-        self.apply(Some(change), next, before, window, cx);
+    }
+
+    fn offer_undo(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.undo_offers += 1;
+        let offer = self.undo_offers;
+        self.undo_offer = Some((offer, key.to_string()));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(UNDO_OFFER_TIME).await;
+            this.update(cx, |this, cx| {
+                if this
+                    .undo_offer
+                    .as_ref()
+                    .is_some_and(|(shown, _)| *shown == offer)
+                {
+                    this.undo_offer = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
     }
 
     fn remove_row(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -963,6 +997,7 @@ impl OutlineView {
         self.icons.pictures.remove(id);
         self.outline = clear_icon(&self.outline, &image_value(id));
         self.history.clear();
+        self.undo_offer = None;
         self.sync_icon_picker(cx);
         cx.notify();
     }
@@ -1055,6 +1090,7 @@ impl OutlineView {
 
     fn on_title(&mut self, key: &str, title: &str, composing: bool, cx: &mut Context<Self>) {
         let next = rename(&self.outline, key, title);
+        self.undo_offer = None;
         self.history.type_text(&self.outline, &next, key, composing);
         self.outline = next;
         let now = cx.background_executor().now();
@@ -1160,9 +1196,13 @@ impl OutlineView {
                     .collect();
                 this.sync.track(keys.iter().cloned());
                 let sync = &this.sync;
-                this.outline = Outline::from_todos(&latest, |id| {
+                let outline = Outline::from_todos(&latest, |id| {
                     sync.key_of(id).unwrap_or_else(|| key_for(id))
                 });
+                if !same_outline(&this.outline, &outline) {
+                    this.undo_offer = None;
+                }
+                this.outline = outline;
                 this.needs_editor_check = true;
                 this.check_unknown_icons(cx);
                 this.sync_icon_picker(cx);
@@ -1469,7 +1509,10 @@ impl OutlineView {
             let before = this.focused(cx);
             this.blur_editor(window, cx);
             let change = toggle_done(&this.outline, &target);
-            this.apply(Some(change), None, before, window, cx);
+            let done = change.outline.item(&target).done;
+            if this.apply(Some(change), None, before, window, cx) && done {
+                this.offer_undo(&target, cx);
+            }
         });
     }
 
@@ -2211,6 +2254,99 @@ impl Render for OutlineView {
         });
 
         let thread = self.render_thread(window, cx);
+        let outline_width = window.viewport_size().width
+            - if thread.is_some() {
+                thread_pane::pane_width(window)
+            } else {
+                px(0.)
+            };
+        let undo_offer =
+            self.undo_offer
+                .as_ref()
+                .filter(|_| !self.sync.failed)
+                .map(|(offer, key)| {
+                    let (side, bottom) = if outline_width <= px(UNDO_OFFER_ROOM) {
+                        (16., 88.)
+                    } else {
+                        (88., 24.)
+                    };
+                    div()
+                        .absolute()
+                        .left(px(side))
+                        .right(px(side))
+                        .bottom(px(bottom))
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .id("undo-offer")
+                                .debug_selector(|| "undo-offer".into())
+                                .flex()
+                                .items_center()
+                                .gap(px(10.))
+                                .max_w_full()
+                                .h(px(48.))
+                                .pl(px(14.))
+                                .pr(px(6.))
+                                .rounded(px(24.))
+                                .border_1()
+                                .border_color(colors.notice_border)
+                                .bg(colors.notice)
+                                .shadow(shadow(&colors, false))
+                                .occlude()
+                                .text_size(px(14.))
+                                .text_color(colors.text)
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_none()
+                                        .items_center()
+                                        .justify_center()
+                                        .size(px(20.))
+                                        .rounded_full()
+                                        .bg(colors.accent)
+                                        .child(icon(Icon::Tick, 12., colors.on_accent)),
+                                )
+                                .child(
+                                    div()
+                                        .debug_selector(|| "undo-offer-title".into())
+                                        .min_w_0()
+                                        .max_w(px(240.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .truncate()
+                                        .child(self.name_of(key)),
+                                )
+                                .child(
+                                    div()
+                                        .id("undo-done")
+                                        .debug_selector(|| "undo-done".into())
+                                        .flex()
+                                        .flex_none()
+                                        .items_center()
+                                        .h(px(36.))
+                                        .ml(px(6.))
+                                        .px(px(14.))
+                                        .rounded(px(18.))
+                                        .text_color(colors.accent)
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .cursor_pointer()
+                                        .hover(move |style| style.bg(colors.hover))
+                                        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                            cx.stop_propagation();
+                                        })
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.undo(window, cx);
+                                        }))
+                                        .child("Undo"),
+                                ),
+                        )
+                        .with_animation(
+                            ("undo-offer-in", *offer),
+                            Animation::new(Duration::from_millis(280))
+                                .with_easing(ease_out_quint()),
+                            move |wrapper, delta| wrapper.bottom(px(bottom - 90. * (1. - delta))),
+                        )
+                });
         let viewer = self.render_viewer(window, cx);
         let picker = self.picker.clone().map(|picker| {
             let backdrop = cx.entity().downgrade();
@@ -2277,7 +2413,8 @@ impl Render for OutlineView {
                             .pb(px(96.))
                             .children(page),
                     )
-                    .child(add),
+                    .child(add)
+                    .children(undo_offer),
             )
             .children(thread)
             .children(picker)

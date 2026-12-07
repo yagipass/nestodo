@@ -8,6 +8,7 @@ use nestodo_desktop::thread::{Entry, TimelineItem};
 use super::*;
 use crate::ui::fake_backend::{FakeServer, TempFile, png, seed};
 use crate::ui::theme::Theme;
+use crate::ui::widgets::MIN_WINDOW_WIDTH;
 
 struct Shell {
     outline: Entity<OutlineView>,
@@ -2539,6 +2540,220 @@ fn marking_done_asks_nothing_while_a_failed_save_pauses_editing_since_the_answer
     cx.simulate_keystrokes("cmd-enter");
 
     assert!(!cx.has_pending_prompt());
+}
+
+fn offers_undo(cx: &mut VisualTestContext) -> bool {
+    cx.debug_bounds("undo-offer").is_some()
+}
+
+fn draw_next_frame(cx: &mut VisualTestContext) {
+    cx.update(Window::simulate_next_frame);
+    cx.run_until_parked();
+}
+
+fn click_undo(cx: &mut VisualTestContext) {
+    draw_next_frame(cx);
+    click_on(cx, "undo-done");
+}
+
+fn undo_offer_bounds(cx: &mut VisualTestContext) -> Bounds<Pixels> {
+    draw_next_frame(cx);
+    cx.debug_bounds("undo-offer")
+        .expect("the undo offer was drawn")
+}
+
+#[gpui::test]
+fn checking_a_row_offers_undo_so_a_row_that_vanished_from_a_list_hiding_completed_rows_comes_back_at_once(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, false);
+    let trip = key_of(&view, cx, "Trip");
+    view.update_in(cx, |view, window, cx| view.check_row(&trip, window, cx));
+    settle(cx);
+    assert_eq!(titles(&view, cx), ["Groceries", "  Milk", "  Bread"]);
+
+    click_undo(cx);
+    settle(cx);
+
+    assert_eq!(
+        titles(&view, cx),
+        ["Groceries", "  Milk", "  Bread", "Trip"]
+    );
+    assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread\nTrip");
+    assert!(!offers_undo(cx));
+}
+
+#[gpui::test]
+fn the_undo_offer_sits_centered_over_the_outline_and_never_covers_the_add_button_or_the_comments(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    cx.simulate_resize(gpui::size(px(900.), px(600.)));
+    focus(&view, cx, "Trip", 0);
+    cx.simulate_keystrokes("cmd-enter");
+    settle(cx);
+
+    let wide = undo_offer_bounds(cx);
+    let add = cx
+        .debug_bounds("add-item")
+        .expect("the add button was drawn");
+    assert_eq!(wide.center().x, px(450.));
+    assert_eq!(wide.bottom(), px(600. - 24.));
+    assert!(!wide.intersects(&add));
+
+    open_comments_on(&view, cx, "Groceries");
+    let beside = undo_offer_bounds(cx);
+    let pane = cx.debug_bounds("thread").expect("the pane was drawn");
+    let add = cx
+        .debug_bounds("add-item")
+        .expect("the add button was drawn");
+    assert_eq!(beside.center().x, pane.left() / 2.);
+    assert!(beside.right() <= pane.left());
+    assert!(!beside.intersects(&add));
+
+    click_on(cx, "close-comments");
+    assert_eq!(thread_of(&view, cx), None);
+    cx.simulate_resize(gpui::size(px(MIN_WINDOW_WIDTH), px(400.)));
+    let narrow = undo_offer_bounds(cx);
+    let add = cx
+        .debug_bounds("add-item")
+        .expect("the add button was drawn");
+    assert!(narrow.left() >= px(16.) && narrow.right() <= px(MIN_WINDOW_WIDTH - 16.));
+    assert!(!narrow.intersects(&add));
+    assert!(narrow.bottom() < add.top());
+}
+
+#[gpui::test]
+fn cmd_enter_offers_undo_too_and_the_offer_goes_away_by_itself_after_ten_seconds(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    focus(&view, cx, "Trip", 0);
+
+    cx.simulate_keystrokes("cmd-enter");
+    cx.executor().advance_clock(Duration::from_secs(9));
+    cx.run_until_parked();
+    assert!(offers_undo(cx));
+
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(!offers_undo(cx));
+}
+
+#[gpui::test]
+fn undo_offered_after_answering_the_question_reopens_only_the_todos_that_completion_took_along(
+    cx: &mut TestAppContext,
+) {
+    let server = half_bought();
+    let (view, cx) = open(cx, &server, true);
+    focus(&view, cx, "Groceries", 0);
+    cx.simulate_keystrokes("cmd-enter");
+    cx.simulate_prompt_answer("Mark all as done");
+    settle(cx);
+
+    click_undo(cx);
+    settle(cx);
+
+    assert_eq!(server.tree(), "Groceries\n  Milk [done]\n  Bread\nTrip");
+}
+
+#[gpui::test]
+fn the_undo_offer_goes_away_with_the_next_edit_so_it_never_takes_back_something_other_than_the_completion(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    focus(&view, cx, "Trip", 0);
+    cx.simulate_keystrokes("cmd-enter");
+    settle(cx);
+    assert!(offers_undo(cx));
+
+    focus(&view, cx, "Milk", END);
+    cx.simulate_input("s");
+    settle(cx);
+
+    assert!(!offers_undo(cx));
+}
+
+#[gpui::test]
+fn cmd_z_takes_the_offer_away_too_since_the_completion_it_offered_to_undo_is_already_undone(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    focus(&view, cx, "Trip", 0);
+    cx.simulate_keystrokes("cmd-enter");
+    settle(cx);
+
+    cx.simulate_keystrokes("cmd-z");
+    settle(cx);
+
+    assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread\nTrip");
+    assert!(!offers_undo(cx));
+}
+
+#[gpui::test]
+fn reopening_offers_no_undo_and_neither_does_mark_done_in_the_comments_which_has_its_own_reopen(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    let trip = key_of(&view, cx, "Trip");
+    view.update_in(cx, |view, window, cx| view.check_row(&trip, window, cx));
+    view.update_in(cx, |view, window, cx| view.check_row(&trip, window, cx));
+    settle(cx);
+    assert!(!offers_undo(cx));
+
+    open_comments_on(&view, cx, "Bread");
+    click_on(cx, "finish-todo");
+    settle(cx);
+
+    assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread [done]\nTrip");
+    assert!(!offers_undo(cx));
+}
+
+#[gpui::test]
+fn the_undo_offer_outlives_a_refresh_that_changes_nothing_but_not_a_change_from_another_device_which_undo_could_not_take_back(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    focus(&view, cx, "Trip", 0);
+    cx.simulate_keystrokes("cmd-enter");
+    settle(cx);
+    view.update(cx, OutlineView::refresh);
+    cx.run_until_parked();
+    assert!(offers_undo(cx));
+
+    change_elsewhere(
+        &server,
+        "PATCH",
+        "/api/v1/todos/1",
+        Some(serde_json::json!({ "title": "Shopping" })),
+    );
+    view.update(cx, OutlineView::refresh);
+    cx.run_until_parked();
+
+    assert!(!offers_undo(cx));
+}
+
+#[gpui::test]
+fn no_undo_is_offered_while_a_failed_save_pauses_editing_since_undo_could_not_be_saved_either(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    focus(&view, cx, "Trip", 0);
+    server.fail_with(500);
+
+    cx.simulate_keystrokes("cmd-enter");
+    settle(cx);
+
+    assert!(view.read_with(cx, |view, _| view.sync.failed));
+    assert!(!offers_undo(cx));
 }
 
 #[gpui::test]
