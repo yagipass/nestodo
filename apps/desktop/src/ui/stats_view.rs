@@ -12,7 +12,7 @@ use nestodo_desktop::stats::{
 
 use crate::ui::backend::Backend;
 use crate::ui::theme::{FIGTREE, Theme, theme};
-use crate::ui::widgets::{PAGE_WIDTH, choice, sheet_shadow};
+use crate::ui::widgets::{PAGE_WIDTH, choice, page_heading, sheet_shadow};
 
 const WEEKDAY_LABELS: [&str; 7] = ["", "Mon", "", "Wed", "", "Fri", ""];
 const TICK_GUTTER: f32 = 28.;
@@ -906,13 +906,7 @@ impl Render for StatsView {
                     .flex()
                     .flex_col()
                     .gap(px(16.))
-                    .child(
-                        div()
-                            .text_size(px(28.))
-                            .font_weight(FontWeight::BOLD)
-                            .line_height(px(36.))
-                            .child("Stats"),
-                    )
+                    .child(page_heading("Stats", cx))
                     .child(body),
             )
     }

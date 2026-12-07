@@ -5,6 +5,7 @@ use gpui::{
 };
 
 use crate::ui::icons::Icon;
+use crate::ui::root::ShowTodos;
 use crate::ui::theme::{Theme, theme};
 
 pub const PAGE_WIDTH: f32 = 728.;
@@ -72,6 +73,28 @@ pub fn icon_button(
         .cursor_pointer()
         .hover(move |style| style.bg(hover))
         .child(icon(glyph, glyph_size, colors.muted))
+}
+
+pub fn page_heading(title: &'static str, cx: &App) -> Div {
+    let colors = theme(cx);
+    div()
+        .flex()
+        .items_center()
+        .gap(px(2.))
+        .ml(px(-6.))
+        .child(
+            icon_button("back", Icon::Back, 20., colors.hover_on_bg, cx)
+                .debug_selector(|| "back".into())
+                .tooltip(Tooltip::text("Back"))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowTodos), cx)),
+        )
+        .child(
+            div()
+                .text_size(px(28.))
+                .font_weight(FontWeight::BOLD)
+                .line_height(px(36.))
+                .child(title),
+        )
 }
 
 pub fn choice(
