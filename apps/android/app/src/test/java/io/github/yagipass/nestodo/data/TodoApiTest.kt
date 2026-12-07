@@ -3,6 +3,7 @@ package io.github.yagipass.nestodo.data
 import io.github.yagipass.nestodo.domain.Analytics
 import io.github.yagipass.nestodo.domain.CommentImage
 import io.github.yagipass.nestodo.domain.Day
+import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.Profile
 import io.github.yagipass.nestodo.domain.TimelineItem
 import io.github.yagipass.nestodo.domain.Todo
@@ -374,6 +375,94 @@ class TodoApiTest {
 
             val request = server.takeRequest()
             assertEquals("/api/v1/comment-images/a1", request.url.encodedPath)
+            assertEquals("app-token", request.headers["cf-access-token"])
+            assertEquals(1, server.requestCount)
+        }
+
+    @Test
+    fun `a comment's card is read with the page title as plain text and the server's picture address, and a comment with no card reads as none`() =
+        runTest {
+            val picture = "/api/v1/link-preview-images/0b6f5d3e-0000-4000-8000-000000000001"
+            respond(
+                200,
+                """{"preview":{"url":"https://example.com/pancakes","title":"Fluffy <b>pancakes</b>","image":"$picture"}}""",
+            )
+            respond(
+                200,
+                """{"preview":{"url":"https://example.com/","title":"Example","image":null}}""",
+            )
+            respond(200, """{"preview":null}""")
+            val credentials = FakeCredentials(server.hostName, "app-token", null)
+
+            assertEquals(
+                LinkPreview("https://example.com/pancakes", "Fluffy <b>pancakes</b>", picture),
+                api(credentials).linkPreview(7),
+            )
+            assertEquals(
+                LinkPreview("https://example.com/", "Example", null),
+                api(credentials).linkPreview(8),
+            )
+            assertNull(api(credentials).linkPreview(9))
+
+            val asked = server.takeRequest()
+            assertEquals(
+                "GET /api/v1/comments/7/link-preview",
+                "${asked.method} ${asked.url.encodedPath}",
+            )
+            assertEquals("app-token", asked.headers["cf-access-token"])
+            assertEquals("/api/v1/comments/8/link-preview", server.takeRequest().url.encodedPath)
+        }
+
+    @Test
+    fun `an older server's 404 and an answer the app cannot read are errors rather than no card, so they are not remembered as a comment without one`() =
+        runTest {
+            respond(404, """{"error":"not_found","message":"Not found"}""")
+            respond(200, "<html>Not found</html>")
+
+            assertEquals(7L, failsWith<ApiException.NotFound> { api().linkPreview(7) }.id)
+            failsWith<ApiException.Server> { api().linkPreview(7) }
+        }
+
+    @Test
+    fun `a card whose address is not https is dropped, so tapping a card can only ever open a web page`() =
+        runTest {
+            respond(
+                200,
+                """{"preview":{"url":"http://example.com/","title":"Plain","image":null}}""",
+            )
+            respond(
+                200,
+                """{"preview":{"url":"intent://scan/#Intent;scheme=zxing;end","title":"Scan","image":null}}""",
+            )
+
+            assertNull(api().linkPreview(7))
+            assertNull(api().linkPreview(8))
+        }
+
+    @Test
+    fun `a card's picture is downloaded from the server with the Access token, and nothing off the server or outside the card pictures is requested`() =
+        runTest {
+            val image = byteArrayOf(-1, -40, -1, -32, 0x00, 0x10)
+            val picture = "/api/v1/link-preview-images/0b6f5d3e-0000-4000-8000-000000000001"
+            server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(image)).build())
+            val credentials = FakeCredentials(server.hostName, "app-token", null)
+
+            assertArrayEquals(image, api(credentials).linkPreviewImage(picture))
+            failsWith<IllegalArgumentException> {
+                api(credentials).linkPreviewImage("https://example.com/pancakes.jpg")
+            }
+            failsWith<IllegalArgumentException> {
+                api(credentials).linkPreviewImage("https://elsewhere.example.com$picture")
+            }
+            failsWith<IllegalArgumentException> {
+                api(credentials).linkPreviewImage("/api/v1/link-preview-images/../todos")
+            }
+            failsWith<IllegalArgumentException> {
+                api(credentials).linkPreviewImage("/api/v1/comment-images/a1")
+            }
+
+            val request = server.takeRequest()
+            assertEquals(picture, request.url.encodedPath)
             assertEquals("app-token", request.headers["cf-access-token"])
             assertEquals(1, server.requestCount)
         }

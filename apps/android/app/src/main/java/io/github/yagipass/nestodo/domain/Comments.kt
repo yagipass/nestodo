@@ -23,6 +23,10 @@ const val MAX_COMMENT_IMAGE_BYTES = 2 * 1024 * 1024
 
 @Serializable data class CommentImage(val id: String, val url: String)
 
+@Serializable data class LinkPreview(val url: String, val title: String?, val image: String?)
+
+fun mayHaveLinkPreview(body: String): Boolean = body.contains("https://", ignoreCase = true)
+
 class Attachment(val key: Long, val bytes: ByteArray, val image: CommentImage? = null) {
     val uploading: Boolean
         get() = image == null

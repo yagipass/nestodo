@@ -4,8 +4,10 @@ import java.net.IDN
 
 data class Link(val start: Int, val end: Int, val url: String) {
     val label: String
-        get() = host(url).lowercase().replaceFirst(LeadingWww, "")
+        get() = linkLabel(url)
 }
+
+fun linkLabel(url: String): String = host(url).lowercase().replaceFirst(LeadingWww, "")
 
 data class Pasted(val text: String, val caret: Int)
 

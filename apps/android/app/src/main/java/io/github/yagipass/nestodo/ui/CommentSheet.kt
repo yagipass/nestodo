@@ -109,6 +109,7 @@ import io.github.yagipass.nestodo.data.commentImage
 import io.github.yagipass.nestodo.domain.Attachment
 import io.github.yagipass.nestodo.domain.Avatar
 import io.github.yagipass.nestodo.domain.COMMENT_IMAGE_EDGE
+import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.MAX_COMMENT_IMAGES
 import io.github.yagipass.nestodo.domain.MAX_COMMENT_LENGTH
 import io.github.yagipass.nestodo.domain.Pending
@@ -117,6 +118,7 @@ import io.github.yagipass.nestodo.domain.TimelineItem
 import io.github.yagipass.nestodo.domain.Via
 import io.github.yagipass.nestodo.domain.byDay
 import io.github.yagipass.nestodo.domain.imageCount
+import io.github.yagipass.nestodo.domain.linkLabel
 import io.github.yagipass.nestodo.domain.nextMidnight
 import java.time.Duration
 import java.time.Instant
@@ -203,7 +205,10 @@ internal fun CommentSheet(
 
     var viewing by remember { mutableStateOf<ByteArray?>(null) }
     val draft = remember { TextFieldState() }
-    val log = LogView(state.avatar, state.pictures, viewModel, onOpenLink, expand) { viewing = it }
+    val log =
+        LogView(state.avatar, state.pictures, state.previews, viewModel, onOpenLink, expand) {
+            viewing = it
+        }
 
     ModalBottomSheet(onDismissRequest = viewModel::closeComments, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().fillMaxHeight().inView(sheetState).imePadding()) {
@@ -334,6 +339,7 @@ private fun Tag(text: String, strong: Boolean = false) {
 private class LogView(
     val avatar: Avatar?,
     val pictures: Map<String, ByteArray>,
+    val previews: Map<Pair<Long, String>, LinkPreview?>,
     val viewModel: TodoViewModel,
     val onOpenLink: (String) -> Unit,
     val onEditing: () -> Unit,
@@ -535,8 +541,11 @@ private fun CommentLine(
             }
             if (editing) {
                 CommentEditor(comment, viewModel, view.onEditing)
-            } else if (comment.body.isNotBlank()) {
-                MarkdownText(comment.body, view.onOpenLink)
+            } else {
+                if (comment.body.isNotBlank()) MarkdownText(comment.body, view.onOpenLink)
+                view.previews[comment.id to comment.body]?.let { preview ->
+                    LinkCard(preview, preview.image?.let(view.pictures::get), view.onOpenLink)
+                }
             }
             Pictures(comment.images.map { view.pictures[it.id] }, view.onOpenPicture)
         }
@@ -563,8 +572,26 @@ private fun PendingLine(pending: Pending, line: LogLine.Item, view: LogView) {
 
 private val PictureShape = RoundedCornerShape(10.dp)
 
+private val CardShape = RoundedCornerShape(10.dp)
+
+private val CardPictureShape = RoundedCornerShape(6.dp)
+
+private val CardPictureWidth = 96.dp
+
+private val CardPictureHeight = 64.dp
+
 internal fun thumbnailWidth(height: Dp, pictureWidth: Int, pictureHeight: Int): Dp =
     (height * pictureWidth / pictureHeight).coerceAtLeast(48.dp)
+
+@Composable
+private fun rememberPicture(bytes: ByteArray?, size: Dp): ImageBitmap? {
+    val pixels = with(LocalDensity.current) { size.roundToPx() }
+    val picture by
+        produceState<ImageBitmap?>(null, bytes, pixels) {
+            value = bytes?.let { withContext(Dispatchers.Default) { decodePicture(it, pixels) } }
+        }
+    return picture
+}
 
 @Composable
 private fun Thumbnail(
@@ -574,11 +601,7 @@ private fun Thumbnail(
     keepShape: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val pixels = with(LocalDensity.current) { size.roundToPx() }
-    val picture by
-        produceState<ImageBitmap?>(null, bytes, pixels) {
-            value = bytes?.let { withContext(Dispatchers.Default) { decodePicture(it, pixels) } }
-        }
+    val picture = rememberPicture(bytes, size)
     val width =
         picture?.takeIf { keepShape }?.let { thumbnailWidth(size, it.width, it.height) } ?: size
     Box(
@@ -594,6 +617,67 @@ private fun Thumbnail(
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LinkCard(preview: LinkPreview, picture: ByteArray?, onOpen: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+    Row(
+        Modifier.padding(top = 6.dp)
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(colors.surfaceContainerLowest)
+            .border(1.dp, colors.outlineVariant, CardShape)
+            .clickable(onClickLabel = "Open link") { onOpen(preview.url) }
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (preview.image != null) {
+            val bitmap = rememberPicture(picture, CardPictureWidth)
+            Box(
+                Modifier.size(CardPictureWidth, CardPictureHeight)
+                    .clip(CardPictureShape)
+                    .background(colors.secondaryContainer)
+            ) {
+                bitmap?.let {
+                    Image(
+                        it,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+        }
+        Column(
+            Modifier.padding(start = 2.dp, top = 2.dp, end = 4.dp, bottom = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            preview.title?.let {
+                Text(
+                    it,
+                    style =
+                        typography.bodySmall.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    color = colors.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                linkLabel(preview.url),
+                style = typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
