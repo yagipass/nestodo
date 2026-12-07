@@ -338,9 +338,8 @@ function ProfileCard({ profile }: { profile: Profile }) {
   };
 
   return (
-    <section className="card" aria-labelledby="profile-title">
+    <section className="card profile-card" aria-labelledby="profile-title">
       <h2 id="profile-title">Profile</h2>
-      <p className="card-note">Shown in the account menu on every device.</p>
       {errors.form && (
         <p className="webhook-error" role="alert">
           {errors.form}
@@ -383,6 +382,10 @@ function ProfileCard({ profile }: { profile: Profile }) {
           {errors.image}
         </p>
       )}
+      <dl className="profile-email">
+        <dt>Email</dt>
+        <dd>{profile.email}</dd>
+      </dl>
       <form className="field" onSubmit={saveName}>
         <label htmlFor="profile-name">Name</label>
         <div className="field-row">
@@ -393,7 +396,6 @@ function ProfileCard({ profile }: { profile: Profile }) {
             maxLength={MAX_NAME_LENGTH}
             placeholder={profile.email}
             aria-invalid={errors.name ? true : undefined}
-            aria-describedby="profile-name-hint"
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
@@ -406,9 +408,6 @@ function ProfileCard({ profile }: { profile: Profile }) {
             {errors.name}
           </span>
         )}
-        <span id="profile-name-hint" className="field-hint">
-          Shown instead of your email address. Leave it blank to show the email address.
-        </span>
       </form>
     </section>
   );
