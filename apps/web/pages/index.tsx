@@ -34,6 +34,7 @@ import {
   parentOf,
   remove,
   rename,
+  sameOutline,
   searchHits,
   setCollapsed,
   setComments,
@@ -57,6 +58,7 @@ import { Tokens } from "../src/tokens";
 import { UndoHistory } from "../src/undo";
 
 const NO_ATTACHMENTS: readonly Attachment[] = [];
+const UNDO_OFFER_TIME = 10_000;
 
 function send(method: string, path: string, body?: unknown) {
   return fetch(path, {
@@ -668,6 +670,7 @@ type Confirming = {
   focus?: Focus;
   before?: Focus;
   post?: () => boolean;
+  fromCheck?: boolean;
 };
 
 function ConfirmDialog({
@@ -758,6 +761,7 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
   const [moving, setMoving] = useState<Focus | null>(null);
   const [picking, setPicking] = useState<Focus | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
+  const [undoOffer, setUndoOffer] = useState<{ key: string; outline: Outline } | null>(null);
   const [sync] = useState(
     () =>
       new Sync(
@@ -776,6 +780,8 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
   const reloading = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
+
+  if (undoOffer && !sameOutline(outline, undoOffer.outline)) setUndoOffer(null);
 
   const rows = visibleRows(outline, showDone);
   const lines = guides(rows);
@@ -820,6 +826,12 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [sync]);
+
+  useEffect(() => {
+    if (!undoOffer) return;
+    const timer = setTimeout(() => setUndoOffer(null), UNDO_OFFER_TIME);
+    return () => clearTimeout(timer);
+  }, [undoOffer]);
 
   function fresh() {
     counter.current += 1;
@@ -974,10 +986,19 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
     if (!confirmed && needsConfirming("done", key))
       return setConfirming({ kind: "done", key, focus: { key, pos }, before });
     const change = toggleDone(outline, key);
-    if (showDone || !change.outline[key].done) return apply(change, { key, pos }, before);
+    const done = change.outline[key].done;
     const next =
       rows.slice(index + 1).find((row) => row.depth <= rows[index].depth) ?? rows[index - 1];
-    apply(change, next ? { key: next.key, pos: -1 } : undefined, before);
+    const focus = showDone || !done ? { key, pos } : next && { key: next.key, pos: -1 };
+    if (apply(change, focus, before) && done) setUndoOffer({ key, outline: change.outline });
+  }
+
+  function checkRow(key: string, confirmed = false, before = focused()) {
+    if (!confirmed && needsConfirming("done", key))
+      return setConfirming({ kind: "done", key, before, fromCheck: true });
+    const change = toggleDone(outline, key);
+    if (apply(change, undefined, before) && change.outline[key].done)
+      setUndoOffer({ key, outline: change.outline });
   }
 
   function check(key: string, post?: () => boolean) {
@@ -1003,7 +1024,7 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
   function confirm() {
     if (!confirming) return;
     setConfirming(null);
-    const { kind, key, focus, before, post } = confirming;
+    const { kind, key, focus, before, post, fromCheck } = confirming;
     const item = outline[key];
     if (!item) return;
     if (kind === "done" && item.done) {
@@ -1016,6 +1037,7 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
       apply(kind === "done" ? toggleDone(outline, key) : remove(outline, key), undefined, before);
     else if (kind === "delete") removeRow(key, index, true, before);
     else if (focus) complete(key, index, focus.pos, true, before);
+    else if (fromCheck) checkRow(key, true, before);
     else apply(toggleDone(outline, key), undefined, before);
   }
 
@@ -1081,6 +1103,7 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
     setImages((current) => current.filter((candidate) => candidate.id !== id));
     setOutline((current) => withoutIcon(current, imageIcon(id)));
     history.clear();
+    setUndoOffer(null);
   }
 
   function closeIcon() {
@@ -1483,7 +1506,7 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
                   className="check"
                   aria-label={`Mark ${name} as ${item.done ? "not done" : "done"}`}
                   aria-pressed={item.done}
-                  onClick={() => check(row.key)}
+                  onClick={() => checkRow(row.key)}
                 >
                   <Icon name={item.done ? "completed" : "done"} size={18} />
                 </button>
@@ -1501,6 +1524,29 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
         >
           <Icon name="add" size={26} />
         </button>
+
+        <div role="status" className="undo-offer">
+          {undoOffer && !failed && (
+            <div>
+              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="10" r="9" />
+                <path d="m6.3 10.2 2.4 2.4 5-5" />
+              </svg>
+              <span className="sr-only">Marked as done: </span>
+              <span className="undo-offer-title">
+                {undoOffer.outline[undoOffer.key].title || "Untitled"}
+              </span>
+              <button
+                type="button"
+                className="text-button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={undo}
+              >
+                Undo
+              </button>
+            </div>
+          )}
+        </div>
       </main>
 
       {thread !== null && threadItem && (

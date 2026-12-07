@@ -13,6 +13,8 @@
   --accent-strong: light-dark(#3b2c7a, #ece5ff);
   --accent-soft: light-dark(#ece5fd, #33295a);
   --accent-soft-on-bg: light-dark(#dcd2f8, #33295a);
+  --notice: light-dark(#ffffff, #33295a);
+  --notice-border: light-dark(#e2dbf1, #54469a);
   --on-accent: light-dark(#ffffff, #2a2150);
   --danger: light-dark(#c4372b, #f07468);
   --match: light-dark(#fbe3a1, #6b5310);
@@ -1819,6 +1821,97 @@ body:has(.thread) .add-item {
   body:has(.thread) .add-item {
     right: 16px;
     bottom: calc(min(70vh, 600px) + 16px);
+  }
+}
+
+.undo-offer {
+  position: fixed;
+  right: calc(var(--pane-width) + 88px);
+  bottom: 24px;
+  left: 88px;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.undo-offer > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  height: 48px;
+  padding: 0 6px 0 14px;
+  border: 1px solid var(--notice-border);
+  border-radius: 24px;
+  background: var(--notice);
+  box-shadow: var(--menu-shadow);
+  color: var(--text);
+  font-size: 0.875rem;
+  pointer-events: auto;
+  animation: undo-offer-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.undo-offer svg {
+  flex: none;
+}
+
+.undo-offer circle {
+  fill: var(--accent);
+}
+
+.undo-offer path {
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.undo-offer-title {
+  overflow: hidden;
+  max-width: 240px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.undo-offer .text-button {
+  flex: none;
+  height: 36px;
+  margin-left: 6px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-weight: 600;
+}
+
+@keyframes undo-offer-in {
+  from {
+    transform: translateY(90px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .undo-offer > div {
+    animation: none;
+  }
+}
+
+@media (max-width: 899px) {
+  body:has(.thread) .undo-offer {
+    bottom: calc(min(70vh, 600px) + 24px);
+  }
+}
+
+@media (max-width: 560px) {
+  .undo-offer {
+    right: 16px;
+    bottom: 88px;
+    left: 16px;
+  }
+
+  body:has(.thread) .undo-offer {
+    bottom: calc(min(70vh, 600px) + 88px);
   }
 }
 
