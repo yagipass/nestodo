@@ -1457,7 +1457,7 @@ mod tests {
     use gpui::{Focusable, TestAppContext, VisualTestContext};
     use nestodo_desktop::api::StatsResponse;
     use nestodo_desktop::icon::ImageIcon;
-    use nestodo_desktop::thread::{CommentImage, TimelineItem};
+    use nestodo_desktop::thread::{CommentImage, LinkPreview, TimelineItem};
     use nestodo_desktop::webhook::WebhookEdit;
     use nestodo_desktop::wire::{Reply, Request, Todo};
 
@@ -1673,6 +1673,14 @@ mod tests {
         }
 
         fn comment_image(&self, _: &str) -> Result<Vec<u8>, Error> {
+            Err(Error::Invalid("not used".into()))
+        }
+
+        fn link_preview(&self, _: u64) -> Result<Option<LinkPreview>, Error> {
+            Err(Error::Invalid("not used".into()))
+        }
+
+        fn link_preview_image(&self, _: &str) -> Result<Vec<u8>, Error> {
             Err(Error::Invalid("not used".into()))
         }
 

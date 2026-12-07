@@ -12,11 +12,12 @@ use nestodo_desktop::profile::comment_jpeg;
 use nestodo_desktop::sync::Saved;
 use nestodo_desktop::thread::{
     Comment, CommentImage, Entry, EventKind, MAX_COMMENT_IMAGES, TimelineItem, Via, by_day,
-    done_label, image_count,
+    done_label, image_count, may_have_link,
 };
 
 use super::*;
 use crate::ui::avatar::avatar_circle;
+use crate::ui::clamped_text::{ClampedText, TextHits};
 use crate::ui::icon_picker::{UNREADABLE, told};
 use crate::ui::markdown_view::markdown_view;
 use crate::ui::text_selection::{Selectable, Selection};
@@ -28,6 +29,8 @@ const PANE_WIDTH: f32 = 420.;
 const QUOTE_ROOM: usize = 300;
 const THUMBNAIL: f32 = 96.;
 const ATTACHMENT: f32 = 64.;
+const CARD_PICTURE_WIDTH: f32 = 96.;
+const CARD_PICTURE_HEIGHT: f32 = 64.;
 const UPLOAD_FAILED: &str = "Could not add the image.";
 
 pub(super) enum Picked {
@@ -441,6 +444,7 @@ impl OutlineView {
             Err(_) => thread.load_failed = true,
         }
         self.want_pictures(cx);
+        self.want_link_previews(cx);
         cx.notify();
     }
 
@@ -492,6 +496,104 @@ impl OutlineView {
                         }
                         None => {
                             this.asked_pictures.remove(&id);
+                        }
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn want_link_previews(&mut self, cx: &mut Context<Self>) {
+        let Some(thread) = self.thread.as_ref() else {
+            return;
+        };
+        let mut missing: Vec<(u64, String)> = Vec::new();
+        for item in thread.items.iter().flatten() {
+            let TimelineItem::Comment(comment) = item else {
+                continue;
+            };
+            if thread.editing == Some(comment.id) || !may_have_link(&comment.body) {
+                continue;
+            }
+            let key = (comment.id, comment.body.clone());
+            if !self.link_previews.contains_key(&key) && !self.asked_link_previews.contains(&key) {
+                missing.push(key);
+            }
+        }
+        self.asked_link_previews.extend(missing.iter().cloned());
+        for key in missing {
+            let backend = self.backend.clone();
+            cx.spawn(async move |this, cx| {
+                let id = key.0;
+                let found = cx
+                    .background_spawn(async move { backend.link_preview(id) })
+                    .await;
+                this.update(cx, |this, cx| {
+                    this.asked_link_previews.remove(&key);
+                    if let Ok(preview) = found {
+                        this.link_previews.insert(key, preview);
+                        this.want_link_pictures(cx);
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
+        self.want_link_pictures(cx);
+    }
+
+    fn want_link_pictures(&mut self, cx: &mut Context<Self>) {
+        let Some(thread) = self.thread.as_ref() else {
+            return;
+        };
+        let mut missing: Vec<String> = Vec::new();
+        for item in thread.items.iter().flatten() {
+            let TimelineItem::Comment(comment) = item else {
+                continue;
+            };
+            let Some(Some(LinkPreview {
+                image: Some(url), ..
+            })) = self.link_previews.get(&(comment.id, comment.body.clone()))
+            else {
+                continue;
+            };
+            let known = self.link_pictures.contains_key(url)
+                || self.asked_link_pictures.contains(url)
+                || missing.contains(url);
+            if !known {
+                missing.push(url.clone());
+            }
+        }
+        if missing.is_empty() {
+            return;
+        }
+        self.asked_link_pictures.extend(missing.iter().cloned());
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            let fetched: Vec<(String, Option<Arc<Image>>)> = cx
+                .background_spawn(async move {
+                    missing
+                        .into_iter()
+                        .map(|url| {
+                            let picture =
+                                backend.link_preview_image(&url).ok().and_then(decode_image);
+                            (url, picture)
+                        })
+                        .collect()
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                for (url, picture) in fetched {
+                    match picture {
+                        Some(picture) => {
+                            this.link_pictures.insert(url, picture);
+                        }
+                        None => {
+                            this.asked_link_pictures.remove(&url);
                         }
                     }
                 }
@@ -868,6 +970,7 @@ impl OutlineView {
                     items.push(TimelineItem::Comment(comment));
                 }
                 self.want_pictures(cx);
+                self.want_link_previews(cx);
             }
             Saved::Edited(comment) => {
                 if let Some(known) = self
@@ -877,6 +980,7 @@ impl OutlineView {
                 {
                     *known = comment;
                 }
+                self.want_link_previews(cx);
             }
         }
         cx.notify();
@@ -936,6 +1040,7 @@ impl OutlineView {
             return;
         };
         if thread.editing.take().is_some() {
+            self.want_link_previews(cx);
             window.focus(&self.composer.focus_handle(cx), cx);
             cx.notify();
         }
@@ -1361,6 +1466,106 @@ impl OutlineView {
         )
     }
 
+    fn link_card(
+        &self,
+        comment: &Comment,
+        font: &Font,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let Some(Some(preview)) = self.link_previews.get(&(comment.id, comment.body.clone()))
+        else {
+            return None;
+        };
+        let target = link_target(&preview.url)?;
+        let colors = theme(cx);
+        let id = comment.id;
+        let picture = preview.image.as_ref().map(|url| {
+            let tile = div()
+                .debug_selector(move || format!("link-card-{id}-picture"))
+                .flex_none()
+                .w(px(CARD_PICTURE_WIDTH))
+                .h(px(CARD_PICTURE_HEIGHT))
+                .rounded(px(6.))
+                .bg(colors.accent_soft);
+            match self.link_pictures.get(url) {
+                Some(image) => tile.child(
+                    img(image.clone())
+                        .debug_selector(move || format!("link-card-{id}-image"))
+                        .size_full()
+                        .rounded(px(6.))
+                        .object_fit(ObjectFit::Cover),
+                ),
+                None => tile,
+            }
+        });
+        let title = preview.title.clone().map(|title| {
+            let runs = vec![TextRun {
+                len: title.len(),
+                font: Font {
+                    weight: FontWeight::SEMIBOLD,
+                    ..font.clone()
+                },
+                color: colors.text,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            }];
+            div()
+                .debug_selector(move || format!("link-card-{id}-title"))
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .child(ClampedText::new(
+                    title.into(),
+                    runs,
+                    Some(2),
+                    colors.text,
+                    TextHits::default(),
+                ))
+        });
+        Some(
+            div()
+                .id(SharedString::from(format!("link-card-{id}")))
+                .debug_selector(move || format!("link-card-{id}"))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .mt(px(6.))
+                .p(px(6.))
+                .border_1()
+                .border_color(colors.border)
+                .rounded(px(10.))
+                .bg(colors.surface)
+                .text_color(colors.text)
+                .cursor_pointer()
+                .hover(move |style| style.bg(colors.hover))
+                .children(picture)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .pt(px(2.))
+                        .pr(px(4.))
+                        .pb(px(2.))
+                        .pl(px(2.))
+                        .children(title)
+                        .child(
+                            div()
+                                .debug_selector(move || format!("link-card-{id}-host"))
+                                .truncate()
+                                .text_size(px(12.))
+                                .line_height(px(16.))
+                                .text_color(colors.muted)
+                                .child(link_label(&preview.url)),
+                        ),
+                )
+                .on_click(move |_, _, cx| cx.open_url(&target))
+                .into_any_element(),
+        )
+    }
+
     fn attachment_strip(attachments: &[Attachment], cx: &mut Context<Self>) -> Div {
         let colors = theme(cx);
         div()
@@ -1638,6 +1843,11 @@ impl OutlineView {
                 cx,
             )
         };
+        let card = if editing {
+            None
+        } else {
+            self.link_card(comment, font, cx)
+        };
         let pictures = self.picture_row(&format!("comment-{id}"), &comment.images, cx);
         div()
             .id(SharedString::from(format!("comment-{id}")))
@@ -1657,6 +1867,7 @@ impl OutlineView {
                     .flex_col()
                     .child(meta)
                     .child(body)
+                    .children(card)
                     .children(pictures),
             )
             .into_any_element()

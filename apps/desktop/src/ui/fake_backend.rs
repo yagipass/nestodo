@@ -9,7 +9,7 @@ use nestodo_desktop::api::StatsResponse;
 use nestodo_desktop::error::Error;
 use nestodo_desktop::icon::{ImageIcon, image_id};
 use nestodo_desktop::profile::Profile;
-use nestodo_desktop::thread::{CommentImage, Timeline, TimelineItem};
+use nestodo_desktop::thread::{CommentImage, LinkPreview, Timeline, TimelineItem};
 use nestodo_desktop::webhook::{Analytics, WebhookEdit, Webhooks};
 use nestodo_desktop::wire::{Reply, Request, Todo};
 
@@ -103,6 +103,17 @@ fn picture_url(id: &str) -> String {
     format!("/api/v1/comment-images/{id}")
 }
 
+#[derive(Clone, Debug)]
+struct Page {
+    url: String,
+    title: Option<String>,
+    picture: Option<Vec<u8>>,
+}
+
+fn page_picture_url(index: usize) -> String {
+    format!("/api/v1/link-preview-images/page{index}")
+}
+
 #[derive(Default)]
 struct State {
     rows: Vec<Row>,
@@ -126,6 +137,10 @@ struct State {
     next_picture: u64,
     picture_downloads: usize,
     refusing_pictures: Option<String>,
+    pages: Vec<Page>,
+    failing_link_previews: bool,
+    link_preview_asks: Vec<u64>,
+    page_picture_downloads: usize,
 }
 
 impl State {
@@ -317,6 +332,15 @@ impl FakeServer {
         self
     }
 
+    pub fn with_page(self, url: &str, title: Option<&str>, picture: Option<Vec<u8>>) -> Self {
+        self.state.lock().unwrap().pages.push(Page {
+            url: url.to_string(),
+            title: title.map(str::to_string),
+            picture,
+        });
+        self
+    }
+
     pub fn store_image(&self, name: &str, bytes: Vec<u8>) -> String {
         let mut state = self.state.lock().unwrap();
         state.next_image += 1;
@@ -394,6 +418,18 @@ impl FakeServer {
 
     pub fn fail_timelines(&self, failing: bool) {
         self.state.lock().unwrap().failing_timelines = failing;
+    }
+
+    pub fn fail_link_previews(&self, failing: bool) {
+        self.state.lock().unwrap().failing_link_previews = failing;
+    }
+
+    pub fn link_preview_asks(&self) -> Vec<u64> {
+        self.state.lock().unwrap().link_preview_asks.clone()
+    }
+
+    pub fn page_picture_downloads(&self) -> usize {
+        self.state.lock().unwrap().page_picture_downloads
     }
 
     pub fn timelines(&self) -> Vec<u64> {
@@ -944,6 +980,47 @@ impl Backend for FakeServer {
             .iter()
             .find(|picture| picture_url(&picture.id) == url)
             .map(|picture| picture.bytes.clone())
+            .ok_or(Error::Server {
+                status: 404,
+                message: "Image not found".into(),
+            })
+    }
+
+    fn link_preview(&self, comment: u64) -> Result<Option<LinkPreview>, Error> {
+        let mut state = self.state.lock().unwrap();
+        state.link_preview_asks.push(comment);
+        let body = state
+            .comments
+            .iter()
+            .find(|known| known.id == comment)
+            .map(|known| known.body.clone());
+        let (false, Some(body)) = (state.failing_link_previews, body) else {
+            return Err(Error::Server {
+                status: 404,
+                message: "Not Found".into(),
+            });
+        };
+        Ok(state
+            .pages
+            .iter()
+            .enumerate()
+            .find(|(_, page)| body.contains(&page.url))
+            .map(|(index, page)| LinkPreview {
+                url: page.url.clone(),
+                title: page.title.clone(),
+                image: page.picture.as_ref().map(|_| page_picture_url(index)),
+            }))
+    }
+
+    fn link_preview_image(&self, url: &str) -> Result<Vec<u8>, Error> {
+        let mut state = self.state.lock().unwrap();
+        state.page_picture_downloads += 1;
+        state
+            .pages
+            .iter()
+            .enumerate()
+            .find(|(index, _)| page_picture_url(*index) == url)
+            .and_then(|(_, page)| page.picture.clone())
             .ok_or(Error::Server {
                 status: 404,
                 message: "Image not found".into(),

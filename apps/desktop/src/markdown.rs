@@ -30,7 +30,8 @@ pub enum Block {
     Rule,
 }
 
-fn opens(url: &str) -> bool {
+#[must_use]
+pub fn opens(url: &str) -> bool {
     let scheme = url.to_ascii_lowercase();
     (scheme.starts_with("http://") || scheme.starts_with("https://")) && link_target(url).is_some()
 }

@@ -21,6 +21,7 @@ use nestodo_desktop::outline::{
     subtree, toggle_done, visible_rows,
 };
 use nestodo_desktop::sync::Sync;
+use nestodo_desktop::thread::LinkPreview;
 use nestodo_desktop::title::{link_label, link_target, tokens};
 use nestodo_desktop::todos::{MAX_COMMENT_LENGTH, MAX_TITLE_LENGTH};
 use nestodo_desktop::undo::UndoHistory;
@@ -163,6 +164,10 @@ pub struct OutlineView {
     drafts: HashMap<Key, thread_pane::Draft>,
     pictures: HashMap<String, thread_pane::Picture>,
     asked_pictures: HashSet<String>,
+    link_previews: HashMap<(u64, String), Option<LinkPreview>>,
+    asked_link_previews: HashSet<(u64, String)>,
+    link_pictures: HashMap<String, Arc<Image>>,
+    asked_link_pictures: HashSet<String>,
     attachments_made: u64,
     viewing: Option<Arc<Image>>,
     avatar: Option<Avatar>,
@@ -416,6 +421,10 @@ impl OutlineView {
             drafts: HashMap::new(),
             pictures: HashMap::new(),
             asked_pictures: HashSet::new(),
+            link_previews: HashMap::new(),
+            asked_link_previews: HashSet::new(),
+            link_pictures: HashMap::new(),
+            asked_link_pictures: HashSet::new(),
             attachments_made: 0,
             viewing: None,
             avatar: None,
