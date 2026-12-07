@@ -63,6 +63,7 @@
               abiVersions = [ "arm64-v8a" ];
             }).androidsdk;
           jdk = pkgs.jdk25;
+          pnpm = pkgs.callPackage ./nix/pnpm.nix { };
         in
         {
           _module.args.pkgs = import inputs.nixpkgs {
@@ -152,7 +153,10 @@
             default = pkgs.mkShellNoCC {
               packages = [
                 pkgs.nodejs_26
-                pkgs.pnpm
+                (lib.warnIf (lib.versionAtLeast pkgs.pnpm.version pnpm.version)
+                  "nixpkgs has caught up with pnpm ${pnpm.version}: use pkgs.pnpm and delete nix/pnpm.nix"
+                  pnpm
+                )
               ]
               ++ config.pre-commit.settings.enabledPackages;
 
