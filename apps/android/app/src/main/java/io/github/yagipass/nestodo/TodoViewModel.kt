@@ -105,7 +105,12 @@ enum class AuthState {
     SignedIn,
 }
 
-data class Notice(val id: Long, val text: String, val retry: (() -> Unit)? = null)
+data class Notice(
+    val id: Long,
+    val text: String,
+    val retry: (() -> Unit)? = null,
+    val undo: (() -> Unit)? = null,
+)
 
 sealed interface StatsState {
     data object Loading : StatsState
@@ -1065,7 +1070,11 @@ class TodoViewModel(
             _state.update { it.copy(completing = Caret(key, cursor)) }
             return
         }
-        perform(state.outline.toggleCompleted(state.viewport, key, cursor), Caret(key, cursor))
+        complete(
+            key,
+            state.outline.toggleCompleted(state.viewport, key, cursor),
+            Caret(key, cursor),
+        )
     }
 
     fun confirmComplete() {
@@ -1073,10 +1082,18 @@ class TodoViewModel(
         val completing = state.completing ?: return
         if (state.outline[completing.key]?.completed != false) return cancelComplete()
         _state.update { it.copy(completing = null) }
-        perform(
+        complete(
+            completing.key,
             state.outline.toggleCompleted(state.viewport, completing.key, completing.position),
             completing,
         )
+    }
+
+    private fun complete(key: Long, edit: Edit?, before: Caret) {
+        val open = current.outline[key]?.completed == false
+        perform(edit, before)
+        val item = current.outline[key]
+        if (open && item?.completed == true) notify(item.title, undo = ::undo)
     }
 
     fun cancelComplete() {
@@ -1297,6 +1314,7 @@ class TodoViewModel(
     }
 
     fun undo() {
+        dropUndoNotice()
         val undo = history.removeLastOrNull() ?: return
         saveTyping(undo.changes)
         if (current.outline.accepts(undo.changes)) {
@@ -1317,7 +1335,7 @@ class TodoViewModel(
         edit ?: return
         saveTyping(edit.changes)
         val undo = current.outline.undoFor(edit.changes)
-        if (undo == null) history.clear() else push(Undo(undo, before))
+        if (undo == null) clearHistory() else push(Undo(undo, before))
         commit(edit.changes, edit.caret)
     }
 
@@ -1347,7 +1365,17 @@ class TodoViewModel(
         if (last.typing != null) history[history.lastIndex] = last.copy(typing = null)
     }
 
+    private fun clearHistory() {
+        history.clear()
+        dropUndoNotice()
+    }
+
+    private fun dropUndoNotice() {
+        _state.update { if (it.notice?.undo != null) it.copy(notice = null) else it }
+    }
+
     private fun push(undo: Undo) {
+        dropUndoNotice()
         endTyping()
         history.addLast(undo)
         while (history.size > HISTORY_LIMIT) history.removeFirst()
@@ -1483,7 +1511,7 @@ class TodoViewModel(
         connected = null
         commentWork.cancelChildren()
         discardPending()
-        history.clear()
+        clearHistory()
         serverIds.clear()
     }
 
@@ -1675,7 +1703,7 @@ class TodoViewModel(
                 } catch (e: ApiException.Server) {
                     if (e.status != 404) throw e
                 }
-                history.clear()
+                clearHistory()
                 _state.update {
                     it.copy(
                         icons = it.icons.removing(call.icon.id),
@@ -1740,7 +1768,7 @@ class TodoViewModel(
         discardPending()
         val keys = serverIds.entries.associate { (key, id) -> id to key }
         val outline = outlineOf(todos) { keys[it] ?: it }
-        if (!outline.sameAs(current.outline)) history.clear()
+        if (!outline.sameAs(current.outline)) clearHistory()
         current.editing?.let { key ->
             val title = outline[key]?.title
             if (title != null && title != current.outline[key]?.title) cursor = title.length
@@ -1810,7 +1838,7 @@ class TodoViewModel(
             return
         }
         discardPending()
-        history.clear()
+        clearHistory()
         _state.update { it.copy(canUndo = false) }
         if (task is Task.EditComment && error is ApiException.NotFound) {
             notify("This comment has been deleted.")
@@ -1893,9 +1921,9 @@ class TodoViewModel(
         }
     }
 
-    private fun notify(text: String, retry: (() -> Unit)? = null) {
+    private fun notify(text: String, retry: (() -> Unit)? = null, undo: (() -> Unit)? = null) {
         noticeId += 1
-        _state.update { it.copy(notice = Notice(noticeId, text, retry)) }
+        _state.update { it.copy(notice = Notice(noticeId, text, retry, undo)) }
     }
 
     companion object {

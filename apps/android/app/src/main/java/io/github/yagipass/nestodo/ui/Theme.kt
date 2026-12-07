@@ -109,11 +109,20 @@ val LocalChartColors = staticCompositionLocalOf { LightChart }
 
 val LocalGuideColor = staticCompositionLocalOf { Color(0xFFCDBCFA) }
 
+@Immutable data class NoticeColors(val container: Color, val border: Color)
+
+private val LightNotice = NoticeColors(container = Color(0xFFFFFFFF), border = Color(0xFFE2DBF1))
+
+private val DarkNotice = NoticeColors(container = Color(0xFF33295A), border = Color(0xFF54469A))
+
+val LocalNoticeColors = staticCompositionLocalOf { LightNotice }
+
 @Composable
 fun NestodoTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalChartColors provides if (darkTheme) DarkChart else LightChart,
         LocalGuideColor provides if (darkTheme) Color(0xFF54469A) else Color(0xFFCDBCFA),
+        LocalNoticeColors provides if (darkTheme) DarkNotice else LightNotice,
     ) {
         MaterialTheme(colorScheme = if (darkTheme) DarkColors else LightColors, content = content)
     }
