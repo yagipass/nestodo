@@ -251,6 +251,17 @@ export function AppHeader({ children }: { children?: ReactNode }) {
   );
 }
 
+export function PageHeading({ children }: { children: ReactNode }) {
+  return (
+    <div className="page-heading">
+      <Link href="/" className="icon-button" aria-label="Back">
+        <Icon name="back" size={20} />
+      </Link>
+      <h1>{children}</h1>
+    </div>
+  );
+}
+
 export default function Layout({ children }: { children: ReactNode }) {
   useEffect(() => {
     void startAnalytics();

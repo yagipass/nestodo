@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useRouter } from "@void/react";
-import { AppHeader } from "./layout";
+import { AppHeader, PageHeading } from "./layout";
 import type { Props } from "./stats.server";
 import { StatsView } from "../src/stats-view";
 
@@ -18,7 +18,7 @@ export default function StatsPage({ timeZone, days }: Props) {
     <>
       <AppHeader />
       <main className="stats">
-        <h1>Stats</h1>
+        <PageHeading>Stats</PageHeading>
         <StatsView days={days} />
       </main>
     </>
