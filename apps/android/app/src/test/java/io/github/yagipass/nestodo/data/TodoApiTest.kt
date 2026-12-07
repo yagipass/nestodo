@@ -714,7 +714,7 @@ class TodoApiTest {
     }
 
     @Test
-    fun `a profile with no name or picture reads them as null, so the app falls back to the email and the generic icon`() =
+    fun `a profile with no name or picture reads them as null, so the app shows an empty Name field and the generic icon`() =
         runTest {
             respond(200, """{"email":"kim@example.com","name":null,"avatarUrl":null}""")
             assertEquals(Profile("kim@example.com"), api().profile())

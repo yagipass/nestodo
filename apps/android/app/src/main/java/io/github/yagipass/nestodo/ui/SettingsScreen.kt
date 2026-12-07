@@ -278,20 +278,18 @@ private fun ProfileCard(
         }
         if (settings.imageUnreadable) Problem("The image could not be read.")
         errors["image"]?.let { Problem(it) }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            OutlinedTextField(
-                value = settings.name,
-                onValueChange = viewModel::changeName,
-                modifier = Modifier.fillMaxWidth(),
-                shape = FieldShape,
-                label = { Text("Name") },
-                placeholder = profile?.email?.let { email -> { Text(email) } },
-                singleLine = true,
-                isError = errors["name"] != null,
-                supportingText = errors["name"]?.let { { Text(it) } },
-            )
-            Hint("Shown instead of your email address. Leave it blank to show the email address.")
-        }
+        profile?.let { Entry("Email", it.email) }
+        OutlinedTextField(
+            value = settings.name,
+            onValueChange = viewModel::changeName,
+            modifier = Modifier.fillMaxWidth(),
+            shape = FieldShape,
+            label = { Text("Name") },
+            placeholder = profile?.email?.let { email -> { Text(email) } },
+            singleLine = true,
+            isError = errors["name"] != null,
+            supportingText = errors["name"]?.let { { Text(it) } },
+        )
         Button(onClick = viewModel::saveName, enabled = !busy, shape = ButtonShape) {
             Text("Save")
         }
