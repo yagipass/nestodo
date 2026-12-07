@@ -24,7 +24,7 @@ async function issuesOf(res: Response) {
 }
 
 describe("the profile", () => {
-  it("starts with no name or picture, so every app falls back to the email address and the generic icon", async () => {
+  it("starts with no name or picture, so every app shows an empty Name field and the generic icon", async () => {
     const email = `${randomUUID()}@e2e.test`;
 
     expect(await (await signedInUser(email)).profile()).toEqual({
@@ -41,7 +41,7 @@ describe("the profile", () => {
     expect((await (await signedInUser(email)).profile()).name).toBe("Kim");
   });
 
-  it("reaches the header of every page, so the web app shows a new name on its next navigation", async () => {
+  it("reaches every page, so the web app shows a new name and picture on its next navigation", async () => {
     const member = await signedInUser();
     await member.saveName("Kim");
     const avatarUrl = await withAvatar(member);
@@ -49,7 +49,7 @@ describe("the profile", () => {
     expect(await member.pageProfile()).toMatchObject({ name: "Kim", avatarUrl });
   });
 
-  it("drops the spaces around a name and clears a blank one, so the apps go back to the email address", async () => {
+  it("drops the spaces around a name and clears a blank one, so a blank Name field is saved as no name", async () => {
     const member = await signedInUser();
 
     expect((await json<Profile>(await member.saveName("  Kim  "))).name).toBe("Kim");

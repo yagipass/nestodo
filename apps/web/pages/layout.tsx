@@ -158,7 +158,7 @@ export function Avatar({ url, size }: { url: string | null; size: number }) {
   );
 }
 
-function AccountMenu({ email, profile }: { email: string; profile: Profile | null }) {
+function AccountMenu({ profile }: { profile: Profile | null }) {
   const { path } = useRouter();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -197,11 +197,6 @@ function AccountMenu({ email, profile }: { email: string; profile: Profile | nul
         <Avatar url={profile?.avatarUrl ?? null} size={26} />
       </button>
       <div id="account-menu" className="account-menu" hidden={!open}>
-        <div className="account-who">
-          {profile?.name && <p className="account-name">{profile.name}</p>}
-          <p className="account-email">{email}</p>
-        </div>
-        <hr />
         <Link
           href="/stats"
           aria-current={path === "/stats" ? "page" : undefined}
@@ -251,7 +246,7 @@ export function AppHeader({ children }: { children?: ReactNode }) {
         <span className="brand-name">Nestodo</span>
       </Link>
       {children}
-      {user && <AccountMenu email={user.email} profile={auth?.profile ?? null} />}
+      {user && <AccountMenu profile={auth?.profile ?? null} />}
     </header>
   );
 }

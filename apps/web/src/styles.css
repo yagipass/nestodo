@@ -170,31 +170,6 @@ body {
   color: var(--accent);
 }
 
-.account-who {
-  padding: 8px 10px;
-}
-
-.account-name,
-.account-email {
-  margin: 0;
-  overflow: hidden;
-  font-size: 0.875rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.account-name {
-  font-weight: 600;
-}
-
-.account-email {
-  color: var(--muted);
-}
-
-.account-name + .account-email {
-  font-size: 0.8125rem;
-}
-
 .avatar {
   display: block;
   flex: none;
@@ -2055,6 +2030,19 @@ kbd {
   color: var(--muted);
 }
 
+.profile-email {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 16px;
+  font-size: 0.875rem;
+}
+
+.profile-email dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .profile-picture-actions {
   display: flex;
   align-items: center;
@@ -2104,6 +2092,10 @@ kbd {
 .card h2 {
   margin: 0;
   font-size: 1rem;
+}
+
+.profile-card h2 {
+  margin-bottom: 20px;
 }
 
 .card-note {

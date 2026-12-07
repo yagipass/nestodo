@@ -21,11 +21,11 @@ const JPEG = bytes(0xff, 0xd8, 0xff, 0xe0);
 const WEBP = bytes("RIFF", 0, 0, 0, 0, "WEBPVP8 ");
 
 describe("normalizeName", () => {
-  it("drops the spaces around a name so a stray space does not end up in the account menu", () => {
+  it("drops the spaces around a name so a stray space is not saved as part of it", () => {
     expect(normalizeName("  Kim \n")).toBe("Kim");
   });
 
-  it("clears the name when only spaces are left, so the apps fall back to the email address instead of showing nothing", () => {
+  it("clears the name when only spaces are left, so the Name field comes back empty instead of holding spaces", () => {
     expect(normalizeName("   ")).toBeNull();
     expect(normalizeName("")).toBeNull();
   });
