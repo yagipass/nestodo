@@ -6,6 +6,7 @@ import io.github.yagipass.nestodo.domain.Analytics
 import io.github.yagipass.nestodo.domain.CommentImage
 import io.github.yagipass.nestodo.domain.Day
 import io.github.yagipass.nestodo.domain.ImageIcon
+import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.Profile
 import io.github.yagipass.nestodo.domain.TimelineItem
 import io.github.yagipass.nestodo.domain.Todo
@@ -83,6 +84,10 @@ interface TodoRepository {
 
     suspend fun deleteComment(id: Long)
 
+    suspend fun linkPreview(commentId: Long): LinkPreview?
+
+    suspend fun linkPreviewImage(url: String): ByteArray
+
     suspend fun stats(timeZone: String): List<Day>
 
     suspend fun webhooks(): Webhooks
@@ -132,6 +137,8 @@ class TodoApi(
     @Serializable private data class Written(val comment: TimelineItem.Comment)
 
     @Serializable private data class Uploaded(val image: CommentImage)
+
+    @Serializable private data class Previewed(val preview: LinkPreview?)
 
     @Serializable private data class Consent(val enabled: Boolean)
 
@@ -230,6 +237,14 @@ class TodoApi(
     override suspend fun deleteComment(id: Long) {
         call("DELETE", url(commentItem(id)), id = id)
     }
+
+    override suspend fun linkPreview(commentId: Long): LinkPreview? =
+        parse<Previewed>(call("GET", url("${commentItem(commentId)}/link-preview"), id = commentId))
+            .preview
+            ?.takeIf { it.url.startsWith("https://", ignoreCase = true) }
+
+    override suspend fun linkPreviewImage(url: String): ByteArray =
+        download(url, LINK_PREVIEW_IMAGES)
 
     override suspend fun stats(timeZone: String): List<Day> {
         val url = url(STATS).newBuilder().addQueryParameter("tz", timeZone).build()
@@ -392,6 +407,7 @@ class TodoApi(
         const val PROFILE = "/api/v1/profile"
         const val AVATAR = "/api/v1/profile/avatar"
         const val AVATARS = "/api/v1/avatars/"
+        const val LINK_PREVIEW_IMAGES = "/api/v1/link-preview-images/"
         const val ICONS = "/api/v1/icons"
         const val LOGIN_PATH = "/cdn-cgi/access/login"
         val JSON = "application/json".toMediaType()

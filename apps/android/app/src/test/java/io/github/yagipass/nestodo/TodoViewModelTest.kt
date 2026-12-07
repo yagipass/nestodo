@@ -7,6 +7,7 @@ import io.github.yagipass.nestodo.data.Screen
 import io.github.yagipass.nestodo.domain.Appearance
 import io.github.yagipass.nestodo.domain.Attachment
 import io.github.yagipass.nestodo.domain.Caret
+import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.Pending
 import io.github.yagipass.nestodo.domain.Profile
 import io.github.yagipass.nestodo.domain.TimelineItem
@@ -1700,6 +1701,210 @@ class TodoViewModelTest {
         )
         assertArrayEquals(byteArrayOf(7), viewModel.state.value.pictures[photo.id])
         assertArrayEquals(byteArrayOf(1), viewModel.state.value.pictures[uploaded.id])
+    }
+
+    @Test
+    fun `a comment with an https link shows the card the server made for it, with the picture fetched from the server rather than from the site`() {
+        val body = "Try these https://example.com/pancakes"
+        val picture = linkPreviewImageUrl("000000000001")
+        val card = LinkPreview("https://example.com/pancakes", "Fluffy pancakes", picture)
+        repository.timelines[4] = listOf(created, TimelineItem.Comment(9, body, at = POSTED))
+        repository.previews[9] = card
+        repository.previewImages[picture] = byteArrayOf(5)
+        val viewModel = viewModel()
+
+        viewModel.openComments(4)
+
+        assertEquals(
+            listOf("GET 4 timeline", "GET comment 9 link preview", "GET $picture"),
+            repository.calls,
+        )
+        assertEquals(card, viewModel.state.value.previews[9L to body])
+        assertArrayEquals(byteArrayOf(5), viewModel.state.value.pictures[picture])
+    }
+
+    @Test
+    fun `comments without an https link never ask for a card, so a log without web pages costs no extra requests`() {
+        repository.timelines[4] =
+            listOf(
+                created,
+                TimelineItem.Comment(9, "Call at 9", at = POSTED),
+                TimelineItem.Comment(10, "Old menu at http://example.com/menu", at = POSTED),
+            )
+        val viewModel = viewModel()
+
+        viewModel.openComments(4)
+
+        assertEquals(listOf("GET 4 timeline"), repository.calls)
+        assertEquals(emptyMap<Pair<Long, String>, LinkPreview?>(), viewModel.state.value.previews)
+    }
+
+    @Test
+    fun `a comment still being sent is asked for its card only once the server has saved it, since the server cannot make a card for a comment it does not have`() {
+        val card = LinkPreview("https://example.com/pancakes", "Fluffy pancakes", null)
+        repository.previews[500] = card
+        val viewModel = viewModel()
+        viewModel.openComments(4)
+        repository.gate = CompletableDeferred()
+
+        viewModel.postComment("See https://example.com/pancakes")
+        assertEquals(
+            listOf("GET 4 timeline", "POST comment on 4 \"See https://example.com/pancakes\""),
+            repository.calls,
+        )
+        repository.gate!!.complete(Unit)
+
+        assertEquals("GET comment 500 link preview", repository.calls.last())
+        assertEquals(
+            card,
+            viewModel.state.value.previews[500L to "See https://example.com/pancakes"],
+        )
+    }
+
+    @Test
+    fun `a card is asked for once per comment text while the app runs, so reopening the log does not make the server fetch the page again`() {
+        repository.timelines[4] =
+            listOf(
+                created,
+                TimelineItem.Comment(9, "https://example.com/a", at = POSTED),
+                TimelineItem.Comment(10, "https://example.com/no-title", at = POSTED),
+            )
+        repository.previews[9] = LinkPreview("https://example.com/a", "A", null)
+        val viewModel = viewModel()
+
+        viewModel.openComments(4)
+        viewModel.closeComments()
+        viewModel.openComments(4)
+
+        assertEquals(
+            listOf(
+                "GET 4 timeline",
+                "GET comment 10 link preview",
+                "GET comment 9 link preview",
+                "GET 4 timeline",
+            ),
+            repository.calls,
+        )
+        assertEquals(
+            mapOf(
+                (9L to "https://example.com/a") to LinkPreview("https://example.com/a", "A", null),
+                (10L to "https://example.com/no-title") to null,
+            ),
+            viewModel.state.value.previews,
+        )
+    }
+
+    @Test
+    fun `an edited comment is asked for its card again once the server has saved the edit, so the card follows the link now written`() {
+        repository.timelines[4] =
+            listOf(created, TimelineItem.Comment(9, "https://example.com/a", at = POSTED))
+        repository.previews[9] = LinkPreview("https://example.com/a", "A", null)
+        val viewModel = viewModel()
+        viewModel.openComments(4)
+        val moved = LinkPreview("https://example.com/b", "B", null)
+        repository.previews[9] = moved
+
+        viewModel.editComment(9)
+        viewModel.saveComment("https://example.com/b")
+
+        assertEquals(
+            listOf(
+                "GET 4 timeline",
+                "GET comment 9 link preview",
+                "PATCH comment 9 \"https://example.com/b\"",
+                "GET comment 9 link preview",
+            ),
+            repository.calls,
+        )
+        assertEquals(moved, viewModel.state.value.previews[9L to "https://example.com/b"])
+    }
+
+    @Test
+    fun `an edit still on its way is not asked for its card, so the server never answers with the card of the text before the edit`() {
+        repository.timelines[4] =
+            listOf(
+                created,
+                TimelineItem.Comment(9, "https://example.com/a", at = POSTED),
+                TimelineItem.Comment(10, "https://example.com/b", at = POSTED),
+            )
+        repository.previews[10] = LinkPreview("https://example.com/b", "B", null)
+        val viewModel = viewModel()
+        repository.previewGate = CompletableDeferred()
+        viewModel.openComments(4)
+        viewModel.editComment(9)
+        repository.gate = CompletableDeferred()
+
+        viewModel.saveComment("https://example.com/c")
+        repository.previewGate!!.complete(Unit)
+        assertEquals(
+            listOf(
+                "GET 4 timeline",
+                "GET comment 10 link preview",
+                "PATCH comment 9 \"https://example.com/c\"",
+            ),
+            repository.calls,
+        )
+        repository.previews[9] = LinkPreview("https://example.com/c", "C", null)
+        repository.gate!!.complete(Unit)
+
+        assertEquals("GET comment 9 link preview", repository.calls.last())
+        assertEquals(
+            LinkPreview("https://example.com/c", "C", null),
+            viewModel.state.value.previews[9L to "https://example.com/c"],
+        )
+    }
+
+    @Test
+    fun `a comment open in the editor is not asked for its card until the editor closes, as no card shows under the editor`() {
+        repository.timelines[4] =
+            listOf(
+                created,
+                TimelineItem.Comment(9, "https://example.com/a", at = POSTED),
+                TimelineItem.Comment(10, "https://example.com/b", at = POSTED),
+            )
+        val viewModel = viewModel()
+        repository.previewGate = CompletableDeferred()
+        viewModel.openComments(4)
+
+        viewModel.editComment(9)
+        repository.previewGate!!.complete(Unit)
+        assertEquals(listOf("GET 4 timeline", "GET comment 10 link preview"), repository.calls)
+        viewModel.cancelEditComment()
+
+        assertEquals("GET comment 9 link preview", repository.calls.last())
+    }
+
+    @Test
+    fun `a server without link cards shows no card and no message, and is asked again the next time the log opens`() {
+        val body = "https://example.com/a"
+        repository.timelines[4] = listOf(created, TimelineItem.Comment(9, body, at = POSTED))
+        repository.previewFailure = ApiException.NotFound(9)
+        val viewModel = viewModel()
+
+        viewModel.openComments(4)
+        viewModel.onForeground()
+
+        assertNull(viewModel.state.value.notice)
+        assertFalse(viewModel.comments().failed)
+        assertEquals(emptyMap<Pair<Long, String>, LinkPreview?>(), viewModel.state.value.previews)
+        assertEquals(
+            listOf(
+                "GET 4 timeline",
+                "GET comment 9 link preview",
+                "GET",
+                "GET icons",
+                "GET 4 timeline",
+            ),
+            repository.calls,
+        )
+
+        repository.previewFailure = null
+        repository.previews[9] = LinkPreview(body, "A", null)
+        viewModel.closeComments()
+        viewModel.openComments(4)
+
+        assertEquals("GET comment 9 link preview", repository.calls.last())
+        assertEquals(LinkPreview(body, "A", null), viewModel.state.value.previews[9L to body])
     }
 
     @Test

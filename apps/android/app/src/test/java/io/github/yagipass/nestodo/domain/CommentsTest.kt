@@ -95,6 +95,20 @@ class CommentsTest {
     }
 
     @Test
+    fun `only a comment with https in it, in any letter case, may have a card, so other comments never cost a request`() {
+        assertEquals(
+            listOf(true, true, false, false),
+            listOf(
+                    "Try these https://example.com/pancakes",
+                    "HTTPS://EXAMPLE.COM",
+                    "Old menu at http://example.com/menu",
+                    "Call at 9",
+                )
+                .map(::mayHaveLinkPreview),
+        )
+    }
+
+    @Test
     fun `a comment of only pictures is described by how many it has, as the web says it`() {
         assertEquals(listOf("1 image", "2 images"), listOf(imageCount(1), imageCount(2)))
     }

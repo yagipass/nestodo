@@ -35,6 +35,7 @@ import io.github.yagipass.nestodo.domain.Day
 import io.github.yagipass.nestodo.domain.Edit
 import io.github.yagipass.nestodo.domain.Entry
 import io.github.yagipass.nestodo.domain.ImageIcon
+import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.MAX_COMMENT_IMAGES
 import io.github.yagipass.nestodo.domain.MAX_COMMENT_LENGTH
 import io.github.yagipass.nestodo.domain.MAX_TITLE_LENGTH
@@ -57,6 +58,7 @@ import io.github.yagipass.nestodo.domain.iconName
 import io.github.yagipass.nestodo.domain.indent
 import io.github.yagipass.nestodo.domain.isIcon
 import io.github.yagipass.nestodo.domain.keeping
+import io.github.yagipass.nestodo.domain.mayHaveLinkPreview
 import io.github.yagipass.nestodo.domain.moveDown
 import io.github.yagipass.nestodo.domain.moveTo
 import io.github.yagipass.nestodo.domain.moveUp
@@ -164,15 +166,15 @@ data class CommentsState(
     val uploading: Boolean
         get() = attachments.any { it.uploading }
 
-    val shownImages: Set<String>
-        get() =
-            items
-                .orEmpty()
-                .filterIsInstance<TimelineItem.Comment>()
-                .flatMap { comment ->
-                    comment.images.map { it.id }
-                }
-                .toSet() + attachments.mapNotNull { it.image?.id }
+    fun shownImages(previews: Map<Pair<Long, String>, LinkPreview?>): Set<String> =
+        items
+            .orEmpty()
+            .filterIsInstance<TimelineItem.Comment>()
+            .flatMap { comment ->
+                comment.images.map { it.id } +
+                    listOfNotNull(previews[comment.id to comment.body]?.image)
+            }
+            .toSet() + attachments.mapNotNull { it.image?.id }
 
     fun canPost(text: String): Boolean =
         !uploading && (text.isNotBlank() || attachments.isNotEmpty())
@@ -226,6 +228,7 @@ data class TodoUiState(
     val choosingIcon: ChoosingIcon? = null,
     val comments: CommentsState? = null,
     val pictures: Map<String, ByteArray> = emptyMap(),
+    val previews: Map<Pair<Long, String>, LinkPreview?> = emptyMap(),
     val revision: Long = 0,
     val canUndo: Boolean = false,
     val notice: Notice? = null,
@@ -353,6 +356,9 @@ class TodoViewModel(
     private val commentWork = SupervisorJob(viewModelScope.coroutineContext[Job])
     private var pictureJob: Job? = null
     private val triedPictures = mutableSetOf<String>()
+    private var previewJob: Job? = null
+    private val triedPreviews = mutableSetOf<Pair<Long, String>>()
+    private val savingComments = mutableSetOf<Pair<Long, String>>()
     private val cacheWrites = Channel<Saved?>(Channel.CONFLATED)
     private var kept: Outline? = null
     private var keptIcons: MyIcons? = null
@@ -663,6 +669,7 @@ class TodoViewModel(
         val node = current.outline[key] ?: return
         commentWork.cancelChildren()
         triedPictures.clear()
+        triedPreviews.clear()
         _state.update { it.copy(comments = CommentsState(key, done = node.completed)) }
         loadComments(key)
     }
@@ -742,7 +749,7 @@ class TodoViewModel(
                         image.id,
                         attachment.bytes,
                         PICTURE_BUDGET,
-                        attached.shownImages,
+                        attached.shownImages(state.previews),
                     ),
             )
         }
@@ -790,12 +797,68 @@ class TodoViewModel(
                                     wanted.id,
                                     bytes,
                                     PICTURE_BUDGET,
-                                    state.comments?.shownImages.orEmpty(),
+                                    state.comments?.shownImages(state.previews).orEmpty(),
                                 )
                         )
                     }
                 }
             }
+    }
+
+    private fun loadPreviews() {
+        val repository = connected ?: return
+        if (previewJob?.isActive == true) return
+        previewJob =
+            viewModelScope.launch(commentWork) {
+                while (true) {
+                    val comment = nextPreview() ?: return@launch
+                    val key = comment.id to comment.body
+                    val image = current.previews[key]?.image
+                    try {
+                        if (image == null) {
+                            triedPreviews += key
+                            val preview = repository.linkPreview(comment.id)
+                            _state.update { it.copy(previews = it.previews + (key to preview)) }
+                        } else {
+                            triedPictures += image
+                            val bytes = repository.linkPreviewImage(image)
+                            _state.update { state ->
+                                state.copy(
+                                    pictures =
+                                        state.pictures.keeping(
+                                            image,
+                                            bytes,
+                                            PICTURE_BUDGET,
+                                            state.comments?.shownImages(state.previews).orEmpty(),
+                                        )
+                                )
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException.NotSignedIn) {
+                        fail(e, retry = null)
+                        return@launch
+                    } catch (_: Exception) {}
+                }
+            }
+    }
+
+    private fun nextPreview(): TimelineItem.Comment? {
+        val state = current
+        val comments = state.comments ?: return null
+        return comments.items.orEmpty().filterIsInstance<TimelineItem.Comment>().lastOrNull {
+            val key = it.id to it.body
+            val image = state.previews[key]?.image
+            mayHaveLinkPreview(it.body) &&
+                it.id != comments.editing &&
+                key !in savingComments &&
+                if (key in state.previews) {
+                    image != null && image !in state.pictures && image !in triedPictures
+                } else {
+                    key !in triedPreviews
+                }
+        }
     }
 
     fun postComment(body: String): Boolean {
@@ -858,7 +921,10 @@ class TodoViewModel(
 
     fun editComment(id: Long) = updateComments { it.copy(editing = id) }
 
-    fun cancelEditComment() = updateComments { it.copy(editing = null) }
+    fun cancelEditComment() {
+        updateComments { it.copy(editing = null) }
+        loadPreviews()
+    }
 
     fun saveComment(body: String): Boolean {
         val comments = current.comments ?: return false
@@ -875,6 +941,7 @@ class TodoViewModel(
                 items = comments.items?.replacing(id) { it.copy(body = text) },
             )
         }
+        savingComments += id to text
         enqueue(Task.EditComment(id, text))
         return true
     }
@@ -1458,6 +1525,7 @@ class TodoViewModel(
                     )
                 }
                 loadPictures()
+                loadPreviews()
             }
             is Task.PostComment -> {
                 val comment = repository.comment(idOf(task.key), task.body, task.images)
@@ -1479,10 +1547,17 @@ class TodoViewModel(
                     ?.takeIf { it.key == task.key && it.items == null }
                     ?.let { loadComments(it.key) }
                 loadPictures()
+                loadPreviews()
             }
             is Task.EditComment -> {
-                val comment = repository.editComment(task.id, task.body)
+                val comment =
+                    try {
+                        repository.editComment(task.id, task.body)
+                    } finally {
+                        savingComments -= task.id to task.body
+                    }
                 updateComments { it.copy(items = it.items?.replacing(task.id) { comment }) }
+                loadPreviews()
             }
             is Task.DeleteComment ->
                 try {

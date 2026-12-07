@@ -19,6 +19,7 @@ import io.github.yagipass.nestodo.domain.Appearance
 import io.github.yagipass.nestodo.domain.CommentImage
 import io.github.yagipass.nestodo.domain.Day
 import io.github.yagipass.nestodo.domain.ImageIcon
+import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.MyIcons
 import io.github.yagipass.nestodo.domain.Outline
 import io.github.yagipass.nestodo.domain.Profile
@@ -57,6 +58,10 @@ class FakeRepository(var todos: List<Todo>) : TodoRepository {
     val timelines = mutableMapOf<Long, List<TimelineItem>>()
     val commentImages = mutableMapOf<String, ByteArray>()
     var uploadFailure: Exception? = null
+    val previews = mutableMapOf<Long, LinkPreview>()
+    val previewImages = mutableMapOf<String, ByteArray>()
+    var previewFailure: Exception? = null
+    var previewGate: CompletableDeferred<Unit>? = null
     private var nextImage = 1
     private var nextId = 100L
     private var nextComment = 500L
@@ -205,6 +210,18 @@ class FakeRepository(var todos: List<Todo>) : TodoRepository {
         }
     }
 
+    override suspend fun linkPreview(commentId: Long): LinkPreview? {
+        answer("GET comment $commentId link preview")
+        previewGate?.await()
+        previewFailure?.let { throw it }
+        return previews[commentId]
+    }
+
+    override suspend fun linkPreviewImage(url: String): ByteArray {
+        answer("GET $url")
+        return previewImages[url] ?: throw ApiException.Server(404)
+    }
+
     override suspend fun stats(timeZone: String): List<Day> {
         answer("GET stats in $timeZone")
         return days
@@ -319,6 +336,9 @@ fun imageIcon(serial: String, name: String): ImageIcon {
 }
 
 fun commentImageUrl(id: String) = "/api/v1/comment-images/$id"
+
+fun linkPreviewImageUrl(serial: String) =
+    "/api/v1/link-preview-images/00000000-0000-4000-a000-$serial"
 
 fun commentPicture(serial: String): CommentImage {
     val id = "00000000-0000-4000-9000-$serial"

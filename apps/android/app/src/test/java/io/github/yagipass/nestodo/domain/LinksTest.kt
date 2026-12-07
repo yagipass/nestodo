@@ -104,6 +104,17 @@ class LinksTest {
     }
 
     @Test
+    fun `a link card names the site its link opens, as a link in a title does, so user info in the link cannot make it show another site`() {
+        assertEquals(
+            listOf("example.com", "evil.example"),
+            listOf(
+                linkLabel("https://WWW.Example.com/pancakes?from=card"),
+                linkLabel("https://good.example@evil.example/login"),
+            ),
+        )
+    }
+
+    @Test
     fun `the label is lowercase like the host the browser opens so a capital I cannot pass for an l`() {
         assertEquals("paypai.example", Link(0, 0, "https://paypaI.example/").label)
     }
