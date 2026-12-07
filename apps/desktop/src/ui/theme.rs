@@ -26,6 +26,8 @@ pub struct Theme {
     pub accent_strong: Hsla,
     pub accent_soft: Hsla,
     pub accent_soft_on_bg: Hsla,
+    pub notice: Hsla,
+    pub notice_border: Hsla,
     pub added: Hsla,
     pub added_strong: Hsla,
     pub heat: [Hsla; 5],
@@ -65,6 +67,8 @@ impl Theme {
             accent_strong: hsla(0x3b2c7a),
             accent_soft: hsla(0xece5fd),
             accent_soft_on_bg: hsla(0xdcd2f8),
+            notice: hsla(0xffffff),
+            notice_border: hsla(0xe2dbf1),
             added: hsla(0xe07a2e),
             added_strong: hsla(0xb05a1c),
             heat: [
@@ -101,6 +105,8 @@ impl Theme {
             accent_strong: hsla(0xece5ff),
             accent_soft: hsla(0x33295a),
             accent_soft_on_bg: hsla(0x33295a),
+            notice: hsla(0x33295a),
+            notice_border: hsla(0x54469a),
             added: hsla(0xe8894a),
             added_strong: hsla(0xf6b585),
             heat: [
