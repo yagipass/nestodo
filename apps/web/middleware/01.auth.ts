@@ -10,6 +10,7 @@ const IMMUTABLE_PATHS = [
   /^\/api\/v1\/avatars\//,
   /^\/api\/v1\/icons\/[^/]+\/image$/,
   /^\/api\/v1\/comment-images\/[^/]+$/,
+  /^\/api\/v1\/link-preview-images\/[^/]+$/,
 ];
 
 function isJson(contentType: string | undefined) {

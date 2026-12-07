@@ -19,6 +19,10 @@ export function hasUnsafeCharacters(text: string) {
   return UNSAFE_NAME_CHARACTERS.test(text);
 }
 
+export function withoutUnsafeCharacters(text: string) {
+  return text.replace(new RegExp(UNSAFE_NAME_CHARACTERS.source, "gu"), " ");
+}
+
 export function nameProblem(name: string | null) {
   if (name === null) return null;
   if (name.length > MAX_NAME_LENGTH)

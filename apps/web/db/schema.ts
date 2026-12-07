@@ -1,5 +1,5 @@
 import { sql } from "void/db";
-import { index, integer, sqliteTable, text } from "void/schema-d1";
+import { index, integer, sqliteTable, text, uniqueIndex } from "void/schema-d1";
 
 export const todos = sqliteTable(
   "todos",
@@ -71,6 +71,20 @@ export const commentImages = sqliteTable(
   (table) => [
     index("comment_images_comment_id_created_at_idx").on(table.commentId, table.createdAt),
   ],
+);
+
+export const linkPreviews = sqliteTable(
+  "link_previews",
+  {
+    commentId: integer("comment_id").primaryKey(),
+    userId: text("user_id").notNull(),
+    url: text("url").notNull(),
+    title: text("title"),
+    imageId: text("image_id"),
+    failed: integer("failed", { mode: "boolean" }).notNull(),
+    fetchedAt: text("fetched_at").notNull(),
+  },
+  (table) => [uniqueIndex("link_previews_image_id_idx").on(table.imageId)],
 );
 
 export const trashedTodos = sqliteTable(
