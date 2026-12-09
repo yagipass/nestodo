@@ -7,6 +7,7 @@ import {
   type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 import { base64Of, commentImageFrom } from "./avatar-image";
@@ -24,6 +25,7 @@ import {
   type Entry,
   type TimelineItem,
 } from "./thread";
+import { clampThreadWidth, maxThreadWidth, MIN_THREAD_WIDTH } from "./thread-width";
 import { linkLabel } from "./title";
 import { Tokens } from "./tokens";
 import { MAX_COMMENT_LENGTH } from "./todos";
@@ -31,6 +33,8 @@ import { MAX_COMMENT_LENGTH } from "./todos";
 const FETCH_DELAY = 150;
 
 const NO_LINKS = [] as const;
+
+const RESIZE_STEP = 16;
 
 type MarkdownView = typeof import("./markdown-view").Markdown;
 
@@ -60,6 +64,8 @@ type Props = {
   editable: boolean;
   avatar: ReactNode;
   focusRequest: number;
+  width: number;
+  onResize: (width: number, settled: boolean) => void;
   draft: string;
   onDraft: (key: string, update: (current: string) => string) => void;
   attached: readonly Attachment[];
@@ -280,6 +286,86 @@ function DeleteDialog({
   );
 }
 
+function ThreadResizer({
+  width,
+  onResize,
+}: {
+  width: number;
+  onResize: (width: number, settled: boolean) => void;
+}) {
+  const [viewport, setViewport] = useState(() => document.documentElement.clientWidth);
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef<{ x: number; from: number; to: number; moved: boolean } | null>(null);
+  const shown = clampThreadWidth(width, viewport);
+
+  useEffect(() => {
+    const measure = () => setViewport(document.documentElement.clientWidth);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+
+  useLayoutEffect(() => {
+    const style = document.documentElement.style;
+    style.setProperty("--thread-width", `${shown}px`);
+    return () => {
+      style.removeProperty("--thread-width");
+    };
+  }, [shown]);
+
+  function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { x: event.clientX, from: shown, to: shown, moved: false };
+    setDragging(true);
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    const current = drag.current;
+    if (!current) return;
+    const to = clampThreadWidth(current.from + current.x - event.clientX, viewport);
+    if (to === current.to) return;
+    current.to = to;
+    current.moved = true;
+    onResize(to, false);
+  }
+
+  function onLostPointerCapture() {
+    const current = drag.current;
+    if (!current) return;
+    drag.current = null;
+    setDragging(false);
+    if (current.moved) onResize(current.to, true);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    const step =
+      event.key === "ArrowLeft" ? RESIZE_STEP : event.key === "ArrowRight" ? -RESIZE_STEP : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const to = clampThreadWidth(shown + step, viewport);
+    if (to !== shown) onResize(to, true);
+  }
+
+  return (
+    <div
+      className={dragging ? "thread-resize dragging" : "thread-resize"}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize comments"
+      aria-valuemin={MIN_THREAD_WIDTH}
+      aria-valuemax={maxThreadWidth(viewport)}
+      aria-valuenow={shown}
+      tabIndex={0}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onLostPointerCapture={onLostPointerCapture}
+      onKeyDown={onKeyDown}
+    />
+  );
+}
+
 export function ThreadPane({
   todoKey,
   title,
@@ -292,6 +378,8 @@ export function ThreadPane({
   editable,
   avatar,
   focusRequest,
+  width,
+  onResize,
   draft,
   onDraft,
   attached,
@@ -580,6 +668,7 @@ export function ThreadPane({
 
   return (
     <aside className="thread" aria-label={`Comments on ${title || "Untitled"}`}>
+      <ThreadResizer width={width} onResize={onResize} />
       <header className="thread-head">
         <div className="thread-heading">
           {path.length > 0 && (
