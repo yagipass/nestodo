@@ -27,7 +27,9 @@ impl Appearance {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub const DEFAULT_COMMENTS_WIDTH: f32 = 420.;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Prefs {
     pub show_completed: bool,
@@ -36,6 +38,7 @@ pub struct Prefs {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage_id: Option<String>,
     pub appearance: Appearance,
+    pub comments_width: f32,
 }
 
 impl Default for Prefs {
@@ -45,6 +48,7 @@ impl Default for Prefs {
             base_url: None,
             usage_id: None,
             appearance: Appearance::System,
+            comments_width: DEFAULT_COMMENTS_WIDTH,
         }
     }
 }
@@ -163,6 +167,37 @@ mod tests {
                 base_url: Some("https://nestodo.example.com/".into()),
                 usage_id: None,
                 appearance: Appearance::System,
+                comments_width: DEFAULT_COMMENTS_WIDTH,
+            }
+        );
+    }
+
+    #[test]
+    fn keeps_the_comments_width_across_launches_so_the_pane_opens_as_wide_as_it_was_left() {
+        let dir = TempDir::new("comments-width");
+        let path = dir.0.join("settings.json");
+        let prefs = Prefs {
+            comments_width: 560.,
+            ..Prefs::default()
+        };
+        prefs.save(Some(&path)).unwrap();
+        assert_eq!(Prefs::load(Some(&path)).comments_width, 560.);
+    }
+
+    #[test]
+    fn a_settings_file_from_before_the_comments_could_be_resized_opens_them_420px_wide_like_before()
+    {
+        let dir = TempDir::new("no-comments-width");
+        fs::create_dir_all(&dir.0).unwrap();
+        let path = dir.0.join("settings.json");
+        fs::write(&path, r#"{"showCompleted": false, "appearance": "dark"}"#).unwrap();
+        assert_eq!(
+            Prefs::load(Some(&path)),
+            Prefs {
+                show_completed: false,
+                appearance: Appearance::Dark,
+                comments_width: 420.,
+                ..Prefs::default()
             }
         );
     }

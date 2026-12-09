@@ -507,11 +507,17 @@ impl Root {
         let client = Arc::new(client);
         let backend: Arc<dyn Backend> = client.clone();
         let show_done = self.prefs.show_completed;
-        let outline = cx.new(|cx| OutlineView::new(backend, todos, show_done, window, cx));
+        let comments_width = self.prefs.comments_width;
+        let outline =
+            cx.new(|cx| OutlineView::new(backend, todos, show_done, comments_width, window, cx));
         let subscription =
             cx.subscribe_in(&outline, window, |this, _, event, window, cx| match event {
                 OutlineEvent::ShowDoneChanged(shown) => {
                     this.prefs.show_completed = *shown;
+                    let _ = this.prefs.save(this.prefs_path.as_deref());
+                }
+                OutlineEvent::CommentsWidthChanged(width) => {
+                    this.prefs.comments_width = *width;
                     let _ = this.prefs.save(this.prefs_path.as_deref());
                 }
                 OutlineEvent::ReloadRequested | OutlineEvent::SignedOut => this.connect(window, cx),

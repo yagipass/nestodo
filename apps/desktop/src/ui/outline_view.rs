@@ -145,6 +145,7 @@ pub fn bindings() -> Vec<KeyBinding> {
 
 pub enum OutlineEvent {
     ShowDoneChanged(bool),
+    CommentsWidthChanged(f32),
     ReloadRequested,
     SignedOut,
 }
@@ -163,6 +164,8 @@ pub struct OutlineView {
     searching: bool,
     current: Option<Key>,
     thread: Option<thread_pane::Thread>,
+    comments_width: f32,
+    pane_drag: Option<thread_pane::PaneDrag>,
     drafts: HashMap<Key, thread_pane::Draft>,
     pictures: HashMap<String, thread_pane::Picture>,
     asked_pictures: HashSet<String>,
@@ -356,6 +359,7 @@ impl OutlineView {
         backend: Arc<dyn Backend>,
         todos: &[Todo],
         show_done: bool,
+        comments_width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -424,6 +428,8 @@ impl OutlineView {
             searching: false,
             current: None,
             thread: None,
+            comments_width,
+            pane_drag: None,
             drafts: HashMap::new(),
             pictures: HashMap::new(),
             asked_pictures: HashSet::new(),
@@ -2256,7 +2262,7 @@ impl Render for OutlineView {
         let thread = self.render_thread(window, cx);
         let outline_width = window.viewport_size().width
             - if thread.is_some() {
-                thread_pane::pane_width(window)
+                thread_pane::pane_width(self.comments_width, window.viewport_size().width)
             } else {
                 px(0.)
             };

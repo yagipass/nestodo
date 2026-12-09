@@ -21,11 +21,13 @@ use crate::ui::clamped_text::{ClampedText, TextHits};
 use crate::ui::icon_picker::{UNREADABLE, told};
 use crate::ui::markdown_view::markdown_view;
 use crate::ui::text_selection::{Selectable, Selection};
-use crate::ui::widgets::{pill, text_button};
+use crate::ui::widgets::{MIN_WINDOW_WIDTH, pill, text_button};
 
 const FETCH_DELAY: Duration = Duration::from_millis(150);
 const AUTOSCROLL_TICK: Duration = Duration::from_millis(16);
-const PANE_WIDTH: f32 = 420.;
+const MIN_PANE_WIDTH: f32 = 320.;
+const MIN_OUTLINE_WIDTH: f32 = MIN_WINDOW_WIDTH;
+const RESIZER_WIDTH: f32 = 9.;
 const QUOTE_ROOM: usize = 300;
 const THUMBNAIL: f32 = 96.;
 const ATTACHMENT: f32 = 64.;
@@ -33,8 +35,17 @@ const CARD_PICTURE_WIDTH: f32 = 96.;
 const CARD_PICTURE_HEIGHT: f32 = 64.;
 const UPLOAD_FAILED: &str = "Could not add the image.";
 
-pub(super) fn pane_width(window: &Window) -> Pixels {
-    px(PANE_WIDTH).min(window.viewport_size().width / 2.)
+pub(super) fn pane_width(wanted: f32, viewport: Pixels) -> Pixels {
+    let half = viewport / 2.;
+    let narrowest = px(MIN_PANE_WIDTH).min(half);
+    let widest = (viewport - px(MIN_OUTLINE_WIDTH)).max(half);
+    px(wanted).max(narrowest).min(widest).round()
+}
+
+pub(super) struct PaneDrag {
+    x: Pixels,
+    from: Pixels,
+    moved: bool,
 }
 
 pub(super) enum Picked {
@@ -223,15 +234,22 @@ fn text_overlay(owner: SharedString, view: WeakEntity<OutlineView>) -> impl Into
     .size_full()
 }
 
-fn drag_tracker(view: WeakEntity<OutlineView>) -> impl IntoElement {
+fn drag_tracker(view: WeakEntity<OutlineView>, resizing: bool) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |_, (), window, _| {
+            if resizing {
+                window.set_window_cursor_style(CursorStyle::ResizeColumn);
+            }
             window.on_mouse_event({
                 let view = view.clone();
-                move |event: &MouseMoveEvent, phase, _, cx| {
+                move |event: &MouseMoveEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble {
-                        view.update(cx, |this, cx| this.drag_text(event, cx)).ok();
+                        view.update(cx, |this, cx| {
+                            this.drag_text(event, cx);
+                            this.drag_pane_edge(event, window, cx);
+                        })
+                        .ok();
                     }
                 }
             });
@@ -240,6 +258,7 @@ fn drag_tracker(view: WeakEntity<OutlineView>) -> impl IntoElement {
                     let dragging = cx.has_active_drag();
                     view.update(cx, |this, cx| {
                         this.release_text(event.position, cx);
+                        this.release_pane_edge(cx);
                         this.finish_drop(event.position, dragging, cx);
                     })
                     .ok();
@@ -1357,6 +1376,49 @@ impl OutlineView {
         true
     }
 
+    fn press_pane_edge(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.stop_propagation();
+        self.pane_drag = Some(PaneDrag {
+            x: event.position.x,
+            from: pane_width(self.comments_width, window.viewport_size().width),
+            moved: false,
+        });
+        cx.notify();
+    }
+
+    fn drag_pane_edge(&mut self, event: &MouseMoveEvent, window: &Window, cx: &mut Context<Self>) {
+        let Some(drag) = self.pane_drag.as_mut() else {
+            return;
+        };
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.release_pane_edge(cx);
+            return;
+        }
+        let viewport = window.viewport_size().width;
+        let to = pane_width(f32::from(drag.from + drag.x - event.position.x), viewport);
+        if to == pane_width(self.comments_width, viewport) {
+            return;
+        }
+        drag.moved = true;
+        self.comments_width = f32::from(to);
+        cx.notify();
+    }
+
+    fn release_pane_edge(&mut self, cx: &mut Context<Self>) {
+        let Some(drag) = self.pane_drag.take() else {
+            return;
+        };
+        if drag.moved {
+            cx.emit(OutlineEvent::CommentsWidthChanged(self.comments_width));
+        }
+        cx.notify();
+    }
+
     fn release_text(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(thread) = self.thread.as_mut() else {
             return;
@@ -2219,12 +2281,37 @@ impl OutlineView {
                     ),
             );
 
-        let width = pane_width(window);
+        let width = pane_width(self.comments_width, window.viewport_size().width);
+        let resizing = self.pane_drag.is_some();
+        let accent = colors.accent;
+        let resizer = div()
+            .id("pane-resizer")
+            .debug_selector(|| "pane-resizer".into())
+            .group("pane-resizer")
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(-5.))
+            .w(px(RESIZER_WIDTH))
+            .occlude()
+            .cursor_col_resize()
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::press_pane_edge))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(3.))
+                    .w(px(3.))
+                    .when(resizing, |line| line.bg(accent))
+                    .group_hover("pane-resizer", move |style| style.bg(accent)),
+            );
         Some(
             div()
                 .id("thread")
                 .key_context("Thread")
                 .debug_selector(|| "thread".into())
+                .relative()
                 .flex()
                 .flex_col()
                 .flex_none()
@@ -2258,7 +2345,8 @@ impl OutlineView {
                         .children(log),
                 )
                 .child(compose)
-                .child(drag_tracker(cx.entity().downgrade()))
+                .child(resizer)
+                .child(drag_tracker(cx.entity().downgrade(), resizing))
                 .into_any_element(),
         )
     }

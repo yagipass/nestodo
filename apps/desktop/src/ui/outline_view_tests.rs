@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use gpui::{Entity, EntityInputHandler, TestAppContext, VisualTestContext};
 
+use nestodo_desktop::prefs::DEFAULT_COMMENTS_WIDTH;
 use nestodo_desktop::thread::{Entry, TimelineItem};
 
 use super::*;
@@ -33,6 +34,15 @@ fn open<'a>(
     server: &Arc<FakeServer>,
     show_done: bool,
 ) -> (Entity<OutlineView>, &'a mut VisualTestContext) {
+    open_with_comments_width(cx, server, show_done, DEFAULT_COMMENTS_WIDTH)
+}
+
+fn open_with_comments_width<'a>(
+    cx: &'a mut TestAppContext,
+    server: &Arc<FakeServer>,
+    show_done: bool,
+    comments_width: f32,
+) -> (Entity<OutlineView>, &'a mut VisualTestContext) {
     cx.update(|cx| {
         cx.set_global(Theme::light());
         cx.bind_keys(crate::ui::text_field::bindings());
@@ -43,7 +53,8 @@ fn open<'a>(
     let todos = server.list().unwrap();
     let backend: Arc<dyn Backend> = server.clone();
     let (shell, cx) = cx.add_window_view(|window, cx| Shell {
-        outline: cx.new(|cx| OutlineView::new(backend, &todos, show_done, window, cx)),
+        outline: cx
+            .new(|cx| OutlineView::new(backend, &todos, show_done, comments_width, window, cx)),
     });
     let outline = shell.read_with(cx, |shell, _| shell.outline.clone());
     (outline, cx)
@@ -4125,4 +4136,101 @@ fn a_server_without_link_previews_leaves_the_comment_as_it_was_with_no_error_and
 
     assert_eq!(server.link_preview_asks(), [1, 1]);
     assert!(cx.debug_bounds("link-card-1").is_some());
+}
+
+fn pane_drawn_width(cx: &mut VisualTestContext) -> Pixels {
+    drawn(cx, "thread").size.width
+}
+
+fn pane_edge(cx: &mut VisualTestContext) -> gpui::Point<Pixels> {
+    drawn(cx, "pane-resizer").center()
+}
+
+#[gpui::test]
+fn dragging_the_edge_of_the_comments_resizes_them_between_320px_and_the_width_that_leaves_the_outline_360px(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    cx.simulate_resize(gpui::size(px(900.), px(600.)));
+    open_comments_on(&view, cx, "Groceries");
+    assert_eq!(pane_drawn_width(cx), px(420.));
+
+    let edge = pane_edge(cx);
+    drag(cx, edge, gpui::point(edge.x - px(80.), edge.y));
+    assert_eq!(pane_drawn_width(cx), px(500.));
+
+    let edge = pane_edge(cx);
+    drag(cx, edge, gpui::point(px(0.), edge.y));
+    assert_eq!(pane_drawn_width(cx), px(540.));
+    assert_eq!(drawn(cx, "thread").left(), px(MIN_WINDOW_WIDTH));
+
+    let edge = pane_edge(cx);
+    drag(cx, edge, gpui::point(px(900.), edge.y));
+    assert_eq!(pane_drawn_width(cx), px(320.));
+}
+
+#[gpui::test]
+fn the_new_width_is_saved_once_when_the_edge_is_let_go_so_the_settings_file_is_not_rewritten_on_every_move(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    let saved = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = saved.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, event, _| {
+            if let OutlineEvent::CommentsWidthChanged(width) = event {
+                seen.borrow_mut().push(*width);
+            }
+        })
+        .detach();
+    });
+    open_comments_on(&view, cx, "Groceries");
+
+    let edge = pane_edge(cx);
+    let none = gpui::Modifiers::none();
+    cx.simulate_mouse_down(edge, MouseButton::Left, none);
+    cx.simulate_mouse_move(
+        gpui::point(edge.x - px(30.), edge.y),
+        MouseButton::Left,
+        none,
+    );
+    cx.simulate_mouse_move(
+        gpui::point(edge.x - px(60.), edge.y),
+        MouseButton::Left,
+        none,
+    );
+    assert_eq!(pane_drawn_width(cx), px(480.));
+    assert!(saved.borrow().is_empty());
+
+    cx.simulate_mouse_up(
+        gpui::point(edge.x - px(60.), edge.y),
+        MouseButton::Left,
+        none,
+    );
+    assert_eq!(*saved.borrow(), [480.]);
+
+    let edge = pane_edge(cx);
+    cx.simulate_click(edge, none);
+    assert_eq!(*saved.borrow(), [480.]);
+}
+
+#[gpui::test]
+fn the_saved_width_opens_the_comments_and_gives_way_to_the_outline_only_while_the_window_is_too_narrow_for_it(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open_with_comments_width(cx, &server, true, 500.);
+    open_comments_on(&view, cx, "Groceries");
+    assert_eq!(pane_drawn_width(cx), px(500.));
+
+    cx.simulate_resize(gpui::size(px(760.), px(600.)));
+    assert_eq!(pane_drawn_width(cx), px(400.));
+
+    cx.simulate_resize(gpui::size(px(MIN_WINDOW_WIDTH), px(600.)));
+    assert_eq!(pane_drawn_width(cx), px(MIN_WINDOW_WIDTH / 2.));
+
+    cx.simulate_resize(gpui::size(px(900.), px(600.)));
+    assert_eq!(pane_drawn_width(cx), px(500.));
 }
