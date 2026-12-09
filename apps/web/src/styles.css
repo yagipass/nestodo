@@ -1143,13 +1143,45 @@ a {
   z-index: 20;
   display: flex;
   flex-direction: column;
-  width: 420px;
+  width: var(--thread-width);
   border-left: 1px solid var(--border);
   background: var(--surface);
 }
 
 body:has(.thread) .app {
-  --pane-width: 420px;
+  --pane-width: var(--thread-width);
+}
+
+.thread-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  z-index: 1;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.thread-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  transition: background 0.15s;
+}
+
+.thread-resize:hover::after,
+.thread-resize.dragging::after,
+.thread-resize:focus-visible::after {
+  background: var(--accent);
+}
+
+.thread-resize:focus-visible {
+  outline: none;
 }
 
 .thread-head {
@@ -1759,6 +1791,10 @@ body:has(.thread) .app {
     border-radius: 20px 20px 0 0;
     box-shadow: var(--menu-shadow);
   }
+
+  .thread-resize {
+    display: none;
+  }
 }
 
 .add-item {
@@ -1789,7 +1825,7 @@ body:has(.thread) .app {
 }
 
 body:has(.thread) .add-item {
-  right: calc(420px + 16px);
+  right: calc(var(--thread-width) + 16px);
 }
 
 @media (max-width: 899px) {

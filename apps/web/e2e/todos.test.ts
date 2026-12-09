@@ -24,6 +24,19 @@ describe("the outline page", () => {
     expect((await client.page("show-completed=true")).showDone).toBe(true);
   });
 
+  it("opens the comments as wide as this browser last left them", async () => {
+    const client = await signedInUser();
+
+    expect((await client.page("comments-width=560")).threadWidth).toBe(560);
+  });
+
+  it("opens the comments 420px wide until the browser resizes them", async () => {
+    const client = await signedInUser();
+
+    expect((await client.page()).threadWidth).toBe(420);
+    expect((await client.page("comments-width=wide")).threadWidth).toBe(420);
+  });
+
   it("is not shown to signed-out visitors", async () => {
     const res = await new Session().request("/", { page: true });
     expect(res.status).toBe(401);

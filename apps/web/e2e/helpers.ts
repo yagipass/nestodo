@@ -304,9 +304,9 @@ export class Session {
   async page(cookie?: string) {
     const res = await this.request("/", { page: true, cookie });
     expect(res.status).toBe(200);
-    return pageData<{ props: { todos: Todo[]; icons: ImageIcon[]; showDone: boolean } }>(
-      await res.text(),
-    ).props;
+    return pageData<{
+      props: { todos: Todo[]; icons: ImageIcon[]; showDone: boolean; threadWidth: number };
+    }>(await res.text()).props;
   }
 
   async todos(): Promise<Todo[]> {

@@ -51,6 +51,7 @@ import {
 import { Sync } from "../src/sync";
 import type { Attachment } from "../src/thread";
 import { ThreadPane, type Crumb } from "../src/thread-pane";
+import { THREAD_WIDTH_COOKIE } from "../src/thread-width";
 import { encodePastedUrl, findLinks, tokens } from "../src/title";
 import { MAX_TITLE_LENGTH, SHOW_DONE_COOKIE } from "../src/todos";
 import { ICON_CHOICES, imageIcon, isIcon, shownIcon, type ShownIcon } from "../src/todo-icon";
@@ -133,6 +134,10 @@ function arrowStep(event: KeyboardEvent) {
 
 function rememberShowDone(shown: boolean) {
   document.cookie = `${SHOW_DONE_COOKIE}=${shown}; Path=/; Max-Age=${400 * 24 * 60 * 60}; SameSite=Lax`;
+}
+
+function rememberThreadWidth(width: number) {
+  document.cookie = `${THREAD_WIDTH_COOKIE}=${width}; Path=/; Max-Age=${400 * 24 * 60 * 60}; SameSite=Lax`;
 }
 
 function MovePicker({
@@ -743,10 +748,16 @@ function ConfirmDialog({
   );
 }
 
-export default function OutlinePage({ todos, icons, showDone: startShown }: Props) {
+export default function OutlinePage({
+  todos,
+  icons,
+  showDone: startShown,
+  threadWidth: startThreadWidth,
+}: Props) {
   const [outline, setOutline] = useState(() => fromTodos(todos));
   const [images, setImages] = useState<readonly ImageIcon[]>(icons);
   const [showDone, setShowDone] = useState(startShown);
+  const [threadWidth, setThreadWidth] = useState(startThreadWidth);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
@@ -1563,6 +1574,11 @@ export default function OutlinePage({ todos, icons, showDone: startShown }: Prop
           editable={!failed}
           avatar={<Avatar url={avatarUrl} size={28} />}
           focusRequest={threadFocus?.key === thread ? threadFocus.request : 0}
+          width={threadWidth}
+          onResize={(width, settled) => {
+            setThreadWidth(width);
+            if (settled) rememberThreadWidth(width);
+          }}
           draft={drafts.get(thread) ?? ""}
           onDraft={editDraft}
           attached={attachments.get(thread) ?? NO_ATTACHMENTS}
