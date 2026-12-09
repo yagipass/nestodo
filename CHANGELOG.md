@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.18.2](https://github.com/yagipass/nestodo/compare/v0.18.1...v0.18.2) - 2026-12-09
+
+### Web
+- feat(web): go back to the todos from Stats and Settings with a Back button by @yagipass in https://github.com/yagipass/nestodo/pull/290
+- feat(web): resize the comments pane by dragging its edge by @yagipass in https://github.com/yagipass/nestodo/pull/295
+### Desktop
+- feat(desktop): go back to the todos from Stats and Settings with a Back button by @yagipass in https://github.com/yagipass/nestodo/pull/291
+- feat(desktop): resize the comments pane by dragging its edge by @yagipass in https://github.com/yagipass/nestodo/pull/296
+
 ## [v0.18.1](https://github.com/yagipass/nestodo/compare/v0.18.0...v0.18.1) - 2026-12-07
 
 ### Web
