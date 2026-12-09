@@ -259,7 +259,7 @@ fun OutlineScreen(
                         enabled = state.auth == AuthState.SignedIn,
                         onStats = viewModel::openStats,
                         onSettings = viewModel::openSettings,
-                        onSignOut = viewModel::signOut,
+                        onSignOut = viewModel::startSignOut,
                     )
                 },
                 colors =
@@ -374,6 +374,7 @@ fun OutlineScreen(
     state.completing?.let {
         CompleteDialog(state.outline, it.key, viewModel::confirmComplete, viewModel::cancelComplete)
     }
+    if (state.signingOut) SignOutDialog(viewModel::signOut, viewModel::cancelSignOut)
     state.comments?.let { CommentSheet(state, it, images, viewModel, onOpenLink) }
     state.choosingIcon?.let { IconPicker(state, it, images, viewModel) }
 }
@@ -439,6 +440,16 @@ internal fun CompleteDialog(
             }
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Mark all as done") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun SignOutDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sign out of Nestodo?") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

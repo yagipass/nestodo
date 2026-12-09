@@ -230,6 +230,7 @@ data class TodoUiState(
     val moving: Caret? = null,
     val deleting: Caret? = null,
     val completing: Caret? = null,
+    val signingOut: Boolean = false,
     val choosingIcon: ChoosingIcon? = null,
     val comments: CommentsState? = null,
     val pictures: Map<String, ByteArray> = emptyMap(),
@@ -546,6 +547,14 @@ class TodoViewModel(
     fun cancelSignIn() {
         loginJob?.cancel()
         _state.update { it.copy(auth = AuthState.SignedOut) }
+    }
+
+    fun startSignOut() {
+        _state.update { it.copy(signingOut = true) }
+    }
+
+    fun cancelSignOut() {
+        _state.update { it.copy(signingOut = false) }
     }
 
     fun signOut() {

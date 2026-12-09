@@ -3644,6 +3644,27 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `signing out asks first, so a stray tap in the account menu keeps the login and the todos`() {
+        val viewModel = viewModel()
+
+        viewModel.startSignOut()
+        assertTrue(viewModel.state.value.signingOut)
+        viewModel.cancelSignOut()
+
+        assertFalse(viewModel.state.value.signingOut)
+        assertFalse(backend.loggedOut)
+        assertEquals(AuthState.SignedIn, viewModel.state.value.auth)
+        assertTrue(viewModel.state.value.rows.isNotEmpty())
+
+        viewModel.startSignOut()
+        viewModel.signOut()
+
+        assertFalse(viewModel.state.value.signingOut)
+        assertTrue(backend.loggedOut)
+        assertEquals(AuthState.SignedOut, viewModel.state.value.auth)
+    }
+
+    @Test
     fun `signing out removes the saved todos from the phone, so whoever opens the app next never sees them`() {
         viewModel().signOut()
         backend.connectGate = CompletableDeferred()
