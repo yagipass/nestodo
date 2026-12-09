@@ -2203,6 +2203,36 @@ mod tests {
     }
 
     #[gpui::test]
+    fn back_beside_the_heading_of_stats_and_settings_returns_to_the_todos_ready_to_type_so_leaving_them_does_not_depend_on_the_logo(
+        cx: &mut TestAppContext,
+    ) {
+        let server = refusing_saves();
+        let prefs = TempDir::new();
+        let (root, outline, cx) = open(cx, &server, &prefs);
+
+        for page in [Page::Stats, Page::Settings] {
+            root.update_in(cx, |root, window, cx| root.show_page(page, window, cx));
+            cx.run_until_parked();
+
+            let at = cx
+                .debug_bounds("back")
+                .expect("the page shows Back beside its heading")
+                .center();
+            cx.simulate_click(at, gpui::Modifiers::none());
+            cx.run_until_parked();
+
+            assert!(page_of(&root, cx) == Some(Page::Todos), "{}", page.name());
+            outline.update_in(cx, |outline, window, cx| {
+                assert!(
+                    outline.focus_handle(cx).contains_focused(window, cx),
+                    "{}",
+                    page.name()
+                );
+            });
+        }
+    }
+
+    #[gpui::test]
     fn a_title_bar_control_pressed_with_a_shaky_hand_still_works_instead_of_dragging_the_window(
         cx: &mut TestAppContext,
     ) {

@@ -16,7 +16,9 @@ use crate::ui::backend::Backend;
 use crate::ui::icons::Icon;
 use crate::ui::text_field::{FieldEvent, TextField};
 use crate::ui::theme::{Theme, theme};
-use crate::ui::widgets::{PAGE_WIDTH, choice, icon, icon_button, pill, sheet_shadow, text_button};
+use crate::ui::widgets::{
+    PAGE_WIDTH, choice, icon, icon_button, page_heading, pill, sheet_shadow, text_button,
+};
 
 actions!(settings, [SaveWebhook, CancelWebhook, SaveProfile]);
 
@@ -1450,13 +1452,7 @@ impl Render for SettingsView {
                     .flex()
                     .flex_col()
                     .gap(px(16.))
-                    .child(
-                        div()
-                            .text_size(px(28.))
-                            .font_weight(FontWeight::BOLD)
-                            .line_height(px(36.))
-                            .child("Settings"),
-                    )
+                    .child(page_heading("Settings", cx))
                     .child(body)
                     .child(self.render_appearance(cx))
                     .child(self.render_server(cx)),
