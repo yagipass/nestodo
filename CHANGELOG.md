@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.18.3](https://github.com/yagipass/nestodo/compare/v0.18.2...v0.18.3) - 2026-12-09
+
+### Web
+- feat(web): ask before signing out from the account menu by @yagipass in https://github.com/yagipass/nestodo/pull/300
+### Android
+- feat(android): ask before signing out from the account menu by @yagipass in https://github.com/yagipass/nestodo/pull/302
+### Desktop
+- feat(desktop): ask before signing out from the account menu by @yagipass in https://github.com/yagipass/nestodo/pull/301
+
 ## [v0.18.2](https://github.com/yagipass/nestodo/compare/v0.18.1...v0.18.2) - 2026-12-09
 
 ### Web
