@@ -731,7 +731,23 @@ impl Root {
     }
 
     fn sign_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.leave_then(Self::forget_login, window, cx);
+        self.close_menu(window, cx);
+        let answer = window.prompt(
+            PromptLevel::Info,
+            "Sign out of Nestodo?",
+            None,
+            &["Sign out", "Cancel"],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            if answer.await.ok() == Some(0) {
+                this.update_in(cx, |this, window, cx| {
+                    this.leave_then(Self::forget_login, window, cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     fn leave_then(
@@ -2435,6 +2451,7 @@ mod tests {
         root.update_in(cx, Root::toggle_menu);
 
         root.update_in(cx, Root::sign_out);
+        cx.simulate_prompt_answer("Sign out");
         wait(cx);
         cx.simulate_prompt_answer("Stay");
         cx.run_until_parked();
@@ -2442,6 +2459,35 @@ mod tests {
         outline.update_in(cx, |outline, window, cx| {
             assert!(outline.focus_handle(cx).contains_focused(window, cx));
         });
+    }
+
+    #[gpui::test]
+    fn sign_out_asks_first_so_a_stray_click_in_the_account_menu_keeps_the_login(
+        cx: &mut TestAppContext,
+    ) {
+        let server = site(200);
+        let prefs = TempDir::new();
+        remember(&server, &prefs);
+        let store = Arc::new(NoTokens::default());
+        let (root, cx) = launch(cx, prefs.settings(), store.clone());
+        root.update_in(cx, Root::toggle_menu);
+
+        root.update_in(cx, Root::sign_out);
+        assert!(cx.has_pending_prompt());
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+
+        assert!(store.deleted.lock().unwrap().is_empty());
+        root.read_with(cx, |root, _| {
+            assert!(matches!(root.screen, Screen::Ready(_)));
+            assert!(!root.menu_open);
+        });
+
+        root.update_in(cx, Root::sign_out);
+        cx.simulate_prompt_answer("Sign out");
+        cx.run_until_parked();
+
+        assert!(!store.deleted.lock().unwrap().is_empty());
     }
 
     #[gpui::test]
