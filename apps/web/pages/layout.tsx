@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -143,6 +144,42 @@ function ShortcutsDialog({
   );
 }
 
+function SignOutDialog({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
+  const backdrop = useBackdropClose();
+
+  useLayoutEffect(() => {
+    dialog.current?.showModal();
+    action.current?.focus();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      className="confirm"
+      aria-labelledby="sign-out-title"
+      onClose={onClose}
+      {...backdrop}
+    >
+      <h2 id="sign-out-title">Sign out of Nestodo?</h2>
+      <div className="confirm-actions">
+        <button type="button" className="pill" onClick={() => dialog.current?.close()}>
+          Cancel
+        </button>
+        <button
+          ref={action}
+          type="button"
+          className="pill primary"
+          onClick={() => window.location.assign("/cdn-cgi/access/logout")}
+        >
+          Sign out
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 export function Avatar({ url, size }: { url: string | null; size: number }) {
   const [broken, setBroken] = useState<string | null>(null);
   if (url === null || broken === url) return <Icon name="account" size={Math.round(size * 0.75)} />;
@@ -161,6 +198,7 @@ export function Avatar({ url, size }: { url: string | null; size: number }) {
 function AccountMenu({ profile }: { profile: Profile | null }) {
   const { path } = useRouter();
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const shortcuts = useRef<HTMLDialogElement>(null);
@@ -225,12 +263,27 @@ function AccountMenu({ profile }: { profile: Profile | null }) {
           Help
         </button>
         <hr />
-        <a href="/cdn-cgi/access/logout">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setOpen(false);
+            setSigningOut(true);
+          }}
+        >
           <Icon name="signOut" size={18} />
           Sign out
-        </a>
+        </button>
       </div>
       <ShortcutsDialog ref={shortcuts} onClose={() => button.current?.focus()} />
+      {signingOut && (
+        <SignOutDialog
+          onClose={() => {
+            setSigningOut(false);
+            button.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }
