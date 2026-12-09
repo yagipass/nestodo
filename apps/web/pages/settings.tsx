@@ -5,7 +5,7 @@ import { APPEARANCE_COOKIE, APPEARANCES, type Appearance } from "../src/appearan
 import { avatarImageFrom, base64Of } from "../src/avatar-image";
 import { Icon } from "../src/icons";
 import { MAX_NAME_LENGTH, type Profile } from "../src/profiles";
-import { AppHeader, Avatar } from "./layout";
+import { AppHeader, Avatar, PageHeading } from "./layout";
 import type { Props } from "./settings.server";
 
 type Webhook = NonNullable<Props["webhook"]>;
@@ -513,7 +513,7 @@ export default function SettingsPage({ available, webhook, analytics, appearance
     <>
       <AppHeader />
       <main className="settings">
-        <h1>Settings</h1>
+        <PageHeading>Settings</PageHeading>
         {profile && <ProfileCard profile={profile} />}
         <section className="card" aria-labelledby="webhook-title">
           <div className="card-head">
