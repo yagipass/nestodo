@@ -34,6 +34,8 @@ export type Row = { key: string; depth: number; under: boolean };
 
 export type Destination = { key: string; title: string; path: string[] };
 
+export type Placed = { key: string; ancestors: string[] };
+
 type Todo = {
   id: number;
   parentId: number | null;
@@ -93,6 +95,29 @@ export function parentOf(outline: Outline, key: string) {
     if (item.children.includes(key)) return item.key;
   }
   return null;
+}
+
+export function ancestorsOf(outline: Outline, key: string): string[] {
+  const ancestors: string[] = [];
+  for (
+    let parent = parentOf(outline, key);
+    parent !== null && parent !== ROOT;
+    parent = parentOf(outline, parent)
+  )
+    ancestors.unshift(parent);
+  return ancestors;
+}
+
+export function placed(outline: Outline): Placed[] {
+  const found: Placed[] = [];
+  const walk = (parent: string, ancestors: string[]) => {
+    for (const child of outline[parent].children) {
+      found.push({ key: child, ancestors });
+      walk(child, [...ancestors, child]);
+    }
+  };
+  walk(ROOT, []);
+  return found;
 }
 
 export function subtree(outline: Outline, key: string): string[] {
@@ -330,19 +355,24 @@ export function destinations(
   query: string,
 ): Destination[] {
   const q = query.trim().toLowerCase();
-  const found: Destination[] = [];
   const height = heightOf(outline, key);
-  const walk = (parent: string, path: string[]) => {
-    for (const child of outline[parent].children) {
-      const { title, done } = outline[child];
-      if (child === key || (!showDone && done) || path.length + 1 + height > MAX_DEPTH) continue;
-      if (title.trim() !== "" && title.toLowerCase().includes(q))
-        found.push({ key: child, title, path });
-      walk(child, [...path, title]);
-    }
-  };
-  walk(ROOT, []);
-  return found;
+  const moved = new Set(subtree(outline, key));
+  return placed(outline)
+    .filter(({ key: at, ancestors }) => {
+      const { title } = outline[at];
+      return (
+        !moved.has(at) &&
+        (showDone || ![...ancestors, at].some((above) => outline[above].done)) &&
+        ancestors.length + 1 + height <= MAX_DEPTH &&
+        title.trim() !== "" &&
+        title.toLowerCase().includes(q)
+      );
+    })
+    .map(({ key: at, ancestors }) => ({
+      key: at,
+      title: outline[at].title,
+      path: ancestors.map((above) => outline[above].title),
+    }));
 }
 
 export function moveTo(outline: Outline, key: string, target: string): Change {

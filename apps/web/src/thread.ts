@@ -24,7 +24,7 @@ export type Day = { label: string; entries: { entry: Entry; time: string }[] };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function dayKey(date: Date, timeZone?: string) {
+export function dayKey(date: Date, timeZone?: string) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -33,17 +33,21 @@ function dayKey(date: Date, timeZone?: string) {
   }).format(date);
 }
 
-function dayLabel(date: Date, now: Date, timeZone?: string) {
-  const key = dayKey(date, timeZone);
-  if (key === dayKey(now, timeZone)) return "Today";
-  if (key === dayKey(new Date(now.getTime() - DAY_MS), timeZone)) return "Yesterday";
-  const sameYear = key.slice(0, 4) === dayKey(now, timeZone).slice(0, 4);
+export function shortDate(date: Date, now: Date, timeZone?: string) {
+  const sameYear = dayKey(date, timeZone).slice(0, 4) === dayKey(now, timeZone).slice(0, 4);
   return new Intl.DateTimeFormat("en-US", {
     timeZone,
     month: "short",
     day: "numeric",
     year: sameYear ? undefined : "numeric",
   }).format(date);
+}
+
+function dayLabel(date: Date, now: Date, timeZone?: string) {
+  const key = dayKey(date, timeZone);
+  if (key === dayKey(now, timeZone)) return "Today";
+  if (key === dayKey(new Date(now.getTime() - DAY_MS), timeZone)) return "Yesterday";
+  return shortDate(date, now, timeZone);
 }
 
 export function clockTime(date: Date, timeZone?: string) {
