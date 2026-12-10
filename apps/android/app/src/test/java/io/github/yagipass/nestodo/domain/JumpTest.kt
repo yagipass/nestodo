@@ -304,6 +304,36 @@ class JumpTest {
     }
 
     @Test
+    fun `a failed comment search says so instead of No matches, since the comments were never searched and one may still match`() {
+        val failed = Found("zebra", emptyList(), failed = true)
+
+        assertEquals(
+            listOf("(Couldn't search comments.)"),
+            outline.searchLines("zebra", emptyList(), failed, now, tokyo).render(),
+        )
+    }
+
+    @Test
+    fun `a failed comment search is reported where the comment matches would be, below the todo matches, which still work`() {
+        val failed = Found("filter", emptyList(), failed = true)
+
+        assertEquals(
+            listOf("Todos", "  3", "  10", "(Couldn't search comments.)"),
+            outline.searchLines("filter", emptyList(), failed, now, tokyo).render(),
+        )
+    }
+
+    @Test
+    fun `a failed search for an earlier query is not reported, so the search for what is typed now is not called failed before it answers`() {
+        val failed = Found("zebr", emptyList(), failed = true)
+
+        assertEquals(
+            emptyList<String>(),
+            outline.searchLines("zebra", emptyList(), failed, now, tokyo).render(),
+        )
+    }
+
+    @Test
     fun `the excerpt starts shortly before the match and is cut with an ellipsis, so the match shows on a short line`() {
         val comment =
             "We asked two firms for quotes this week. Firm A charges 4,200 yen a month " +

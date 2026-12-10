@@ -28,7 +28,7 @@ data class Recent(
 
 @Serializable data class CommentHit(val id: Long, val comment: String)
 
-data class Found(val query: String, val hits: List<CommentHit>)
+data class Found(val query: String, val hits: List<CommentHit>, val failed: Boolean = false)
 
 enum class Period(val label: String) {
     Today("Today"),
@@ -222,7 +222,9 @@ fun Outline.searchLines(
             add(JumpLine.Pick(it.id, null, excerptOf(it.comment, answered.query)))
         }
     }
-    if (answered != null && todos.isEmpty() && comments.isEmpty()) {
+    if (answered?.failed == true) {
+        add(JumpLine.Muted("Couldn't search comments."))
+    } else if (answered != null && todos.isEmpty() && comments.isEmpty()) {
         add(JumpLine.Muted("No matches."))
     }
 }

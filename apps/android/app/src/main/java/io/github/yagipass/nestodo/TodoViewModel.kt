@@ -1955,7 +1955,7 @@ class TodoViewModel(
                 task is Task.LoadRecent && task.request == recentRequest ->
                     updateJump { it.copy(recentFailed = true) }
                 task is Task.SearchComments && task.request == searchRequest ->
-                    updateJump { it.copy(found = Found(task.query, emptyList())) }
+                    updateJump { it.copy(found = Found(task.query, emptyList(), failed = true)) }
             }
             return
         }

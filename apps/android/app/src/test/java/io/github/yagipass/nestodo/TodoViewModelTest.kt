@@ -3917,4 +3917,20 @@ class TodoViewModelTest {
         assertEquals(emptyList<String>(), repository.calls)
         assertNull(viewModel.state.value.jumping?.found)
     }
+
+    @Test
+    fun `a comment search that fails, as when offline, is kept apart from one that found nothing, so the search never claims no comment matches`() {
+        val viewModel = viewModel()
+        viewModel.openJump()
+        repository.failure = IOException()
+
+        viewModel.searchComments("zebra")
+        dispatcher.scheduler.advanceTimeBy(251)
+
+        assertEquals(
+            Found("zebra", emptyList(), failed = true),
+            viewModel.state.value.jumping?.found,
+        )
+        assertNull(viewModel.state.value.notice)
+    }
 }
