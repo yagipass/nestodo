@@ -69,12 +69,13 @@ pub struct JumpDialog {
     only_open: bool,
     query: String,
     found: Vec<Found>,
-    comments: Option<(String, Vec<CommentHit>)>,
+    comments: Option<(String, Result<Vec<CommentHit>, Error>)>,
     sections: Vec<Section>,
     field: Entity<TextField>,
     active: usize,
     scroll: ScrollHandle,
     searching: Option<Task<()>>,
+    now: fn() -> DateTime<Utc>,
     _subscription: Subscription,
 }
 
@@ -105,6 +106,7 @@ impl JumpDialog {
         outline: Outline,
         keys: HashMap<u64, Key>,
         recent: Vec<Recent>,
+        now: fn() -> DateTime<Utc>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -140,6 +142,7 @@ impl JumpDialog {
             active: 0,
             scroll: ScrollHandle::new(),
             searching: None,
+            now,
             _subscription: subscription,
         };
         dialog.rebuild();
@@ -162,13 +165,19 @@ impl JumpDialog {
         self.recent_failed
     }
 
+    fn answered(&self) -> Option<&Result<Vec<CommentHit>, Error>> {
+        self.comments
+            .as_ref()
+            .filter(|(query, _)| !self.query.is_empty() && *query == self.query)
+            .map(|(_, found)| found)
+    }
+
     pub(crate) fn no_matches(&self) -> bool {
-        !self.query.is_empty()
-            && self.sections.is_empty()
-            && self
-                .comments
-                .as_ref()
-                .is_some_and(|(query, _)| *query == self.query)
+        self.sections.is_empty() && self.answered().is_some_and(Result::is_ok)
+    }
+
+    pub(crate) fn comments_failed(&self) -> bool {
+        self.answered().is_some_and(Result::is_err)
     }
 
     fn load_recent(&mut self, cx: &mut Context<Self>) {
@@ -211,7 +220,7 @@ impl JumpDialog {
                 .await;
             this.update(cx, |this, cx| {
                 if this.query == query {
-                    this.comments = Some((query, found.unwrap_or_default()));
+                    this.comments = Some((query, found));
                     this.rebuild();
                     cx.notify();
                 }
@@ -261,7 +270,7 @@ impl JumpDialog {
     }
 
     fn rebuild(&mut self) {
-        let now = Utc::now();
+        let now = (self.now)();
         self.sections = if self.query.is_empty() {
             self.recent_sections(now)
         } else {
@@ -313,10 +322,10 @@ impl JumpDialog {
             })
             .collect();
         let comments = self
-            .comments
-            .iter()
-            .filter(|(query, _)| *query == self.query)
-            .flat_map(|(_, hits)| hits)
+            .answered()
+            .and_then(|found| found.as_ref().ok())
+            .into_iter()
+            .flatten()
             .filter_map(|hit| {
                 Some(Choice {
                     excerpt: Some(excerpt(&hit.comment, &self.query)),
@@ -596,6 +605,19 @@ impl Render for JumpDialog {
                 children.push(self.render_choice(choice, index, &words, cx));
                 index += 1;
             }
+        }
+        if self.comments_failed() {
+            children.push(
+                div()
+                    .debug_selector(|| "comments-failed".into())
+                    .px(px(12.))
+                    .pt(px(10.))
+                    .pb(px(4.))
+                    .text_size(px(13.))
+                    .text_color(colors.muted)
+                    .child("Couldn\u{2019}t search comments.")
+                    .into_any_element(),
+            );
         }
         div()
             .key_context("Jump")

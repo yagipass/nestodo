@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{Local, Utc};
+use chrono::{DateTime, Local, Utc};
 use gpui::{Entity, EntityInputHandler, TestAppContext, VisualTestContext};
 
 use nestodo_desktop::jump::RecentKind;
@@ -63,8 +63,12 @@ fn open_with_comments_width<'a>(
     let todos = server.list().unwrap();
     let backend: Arc<dyn Backend> = server.clone();
     let (shell, cx) = cx.add_window_view(|window, cx| Shell {
-        outline: cx
-            .new(|cx| OutlineView::new(backend, &todos, show_done, comments_width, window, cx)),
+        outline: cx.new(|cx| {
+            let mut outline =
+                OutlineView::new(backend, &todos, show_done, comments_width, window, cx);
+            outline.now = now;
+            outline
+        }),
     });
     let outline = shell.read_with(cx, |shell, _| shell.outline.clone());
     (outline, cx)
@@ -4290,11 +4294,17 @@ fn house() -> FakeServer {
     ])
 }
 
+fn now() -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339("2026-12-10T15:00:00+09:00")
+        .unwrap()
+        .with_timezone(&Utc)
+}
+
 fn did(id: u64, kind: RecentKind, days_ago: i64, via: Option<Via>) -> Recent {
     Recent {
         id,
         kind,
-        at: Utc::now() - chrono::TimeDelta::days(days_ago),
+        at: now() - chrono::TimeDelta::days(days_ago),
         via,
     }
 }
@@ -4604,6 +4614,42 @@ fn the_row_jumped_to_is_brought_to_the_middle_of_the_outline_and_flashes_briefly
 }
 
 #[gpui::test]
+fn a_row_jumped_to_after_scrolling_far_down_is_brought_to_the_middle_too_not_left_wherever_the_old_scroll_puts_it(
+    cx: &mut TestAppContext,
+) {
+    let server = long_list();
+    let (view, cx) = open(cx, &server, true);
+    cx.simulate_resize(gpui::size(px(600.), px(400.)));
+    cx.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(px(300.), px(200.)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-5000.))),
+        ..gpui::ScrollEvent::default()
+    });
+    settle(cx);
+    let viewport = view.read_with(cx, |view, _| view.scroll.bounds());
+    let scrolled = view.read_with(cx, |view, _| view.scroll.offset().y);
+    assert!(on_screen(&view, cx, "title-t40"));
+    assert!(!on_screen(&view, cx, "title-t10"));
+    assert!(
+        scrolled < -viewport.size.height * 2.,
+        "the outline is scrolled only {scrolled:?}"
+    );
+
+    view.update_in(cx, OutlineView::open_jump);
+    cx.simulate_input("row 10");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    let row = cx.debug_bounds("title-t10").expect("the row was drawn");
+    assert!(
+        (row.center().y - viewport.center().y).abs() <= px(17.),
+        "the row is centred at {:?}, the outline at {:?}",
+        row.center().y,
+        viewport.center().y
+    );
+}
+
+#[gpui::test]
 fn the_arrow_keys_and_ctrl_n_and_p_move_the_choice_and_enter_opens_the_one_chosen(
     cx: &mut TestAppContext,
 ) {
@@ -4680,6 +4726,37 @@ fn escape_gives_the_keyboard_back_to_the_comment_box_when_the_dialog_was_opened_
 }
 
 #[gpui::test]
+fn opening_and_closing_the_jump_dialog_again_and_again_leaves_no_subscription_behind_so_a_long_session_does_not_pile_them_up(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house());
+    let (view, cx) = open(cx, &server, false);
+    settle(cx);
+    focus(&view, cx, "Trip", 0);
+    let kept = view.read_with(cx, |view, _| view.subscriptions.len());
+
+    for _ in 0..3 {
+        cx.simulate_keystrokes("cmd-k");
+        assert!(jump_open(&view, cx));
+        cx.simulate_keystrokes("escape");
+        assert!(!jump_open(&view, cx));
+    }
+    cx.simulate_keystrokes("cmd-k");
+    cx.simulate_input("book");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+
+    assert_eq!(focused(&view, cx), Some(("Book the train".into(), 14)));
+    assert_eq!(
+        view.read_with(cx, |view, _| (
+            view.subscriptions.len(),
+            view.jump_subscription.is_some()
+        )),
+        (kept, false)
+    );
+}
+
+#[gpui::test]
 fn comments_are_searched_once_typing_pauses_and_show_the_words_found_in_context(
     cx: &mut TestAppContext,
 ) {
@@ -4724,6 +4801,65 @@ fn no_matches_is_said_only_once_the_comment_search_has_answered_too(cx: &mut Tes
     settle(cx);
     assert!(no_matches(&view, cx));
     assert_eq!(listed(&view, cx), []);
+}
+
+#[gpui::test]
+fn a_failed_comment_search_says_so_where_the_comments_would_be_instead_of_no_matches_so_being_offline_never_reads_as_nothing_found(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house());
+    server.fail_comment_search(503);
+    let (view, cx) = open(cx, &server, true);
+    settle(cx);
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+
+    cx.simulate_input("fan");
+    assert!(cx.debug_bounds("comments-failed").is_none());
+    settle(cx);
+    assert_eq!(server.searches(), ["fan"]);
+    assert_eq!(listed(&view, cx), [("Todos", vec!["Fix the fan".into()])]);
+    let todo = cx
+        .debug_bounds("jump-choice-0")
+        .expect("the todo was drawn");
+    let failed = cx
+        .debug_bounds("comments-failed")
+        .expect("the failure was drawn");
+    assert!(
+        failed.top() >= todo.bottom(),
+        "the failure is drawn at {:?}, above the end of the todos at {:?}",
+        failed.top(),
+        todo.bottom()
+    );
+
+    cx.simulate_input("zz");
+    assert!(cx.debug_bounds("comments-failed").is_none());
+    assert!(!no_matches(&view, cx));
+    settle(cx);
+    assert_eq!(listed(&view, cx), []);
+    assert!(cx.debug_bounds("comments-failed").is_some());
+    assert!(!no_matches(&view, cx));
+}
+
+#[gpui::test]
+fn once_the_sign_in_expires_the_jump_dialog_shows_no_recent_work_or_comment_hits_and_says_it_could_not_get_them(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house().with_recent(worked_on()));
+    let (view, cx) = open(cx, &server, true);
+    settle(cx);
+    server.expire_sign_in();
+
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+    assert_eq!(listed(&view, cx), []);
+    assert!(cx.debug_bounds("recent-failed").is_some());
+
+    cx.simulate_input("xx-123");
+    settle(cx);
+    assert_eq!(listed(&view, cx), []);
+    assert!(cx.debug_bounds("comments-failed").is_some());
+    assert!(!no_matches(&view, cx));
 }
 
 #[gpui::test]

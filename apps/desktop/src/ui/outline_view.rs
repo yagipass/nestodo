@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable,
     Font, FontWeight, Hsla, Image, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent,
@@ -193,7 +194,9 @@ pub struct OutlineView {
     icon_picker: Option<Entity<IconPicker>>,
     jump: Option<Entity<JumpDialog>>,
     jump_return: Option<JumpReturn>,
+    jump_subscription: Option<Subscription>,
     recent: Vec<Recent>,
+    now: fn() -> DateTime<Utc>,
     flash: Option<(Key, u64)>,
     flashes: u64,
     flash_task: Option<Task<()>>,
@@ -462,7 +465,9 @@ impl OutlineView {
             icon_picker: None,
             jump: None,
             jump_return: None,
+            jump_subscription: None,
             recent: Vec::new(),
+            now: Utc::now,
             flash: None,
             flashes: 0,
             flash_task: None,
@@ -731,14 +736,15 @@ impl OutlineView {
         let outline = self.outline.clone();
         let backend = self.backend.clone();
         let recent = self.recent.clone();
-        let dialog = cx.new(|cx| JumpDialog::new(backend, outline, keys, recent, window, cx));
+        let now = self.now;
+        let dialog = cx.new(|cx| JumpDialog::new(backend, outline, keys, recent, now, window, cx));
         let subscription =
             cx.subscribe_in(&dialog, window, |this, _, event, window, cx| match event {
                 JumpEvent::Picked(key) => this.pick_jump(key, window, cx),
                 JumpEvent::Dismissed => this.close_jump(window, cx),
                 JumpEvent::RecentLoaded(recent) => this.recent.clone_from(recent),
             });
-        self.subscriptions.push(subscription);
+        self.jump_subscription = Some(subscription);
         self.jump_return = Some(back);
         self.jump = Some(dialog);
         cx.notify();
@@ -748,6 +754,7 @@ impl OutlineView {
         if self.jump.take().is_none() {
             return;
         }
+        self.jump_subscription = None;
         match self.jump_return.take() {
             Some(JumpReturn::Row(focus)) if self.is_shown(&focus.key) => {
                 self.focus_row(focus, window, cx);
@@ -773,6 +780,7 @@ impl OutlineView {
         }
         self.jump = None;
         self.jump_return = None;
+        self.jump_subscription = None;
         self.jump_to(key, before, window, cx);
     }
 

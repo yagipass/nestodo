@@ -146,6 +146,7 @@ struct State {
     failing_recent: Option<u16>,
     recent_asks: usize,
     searches: Vec<String>,
+    failing_comment_search: Option<u16>,
 }
 
 impl State {
@@ -440,6 +441,10 @@ impl FakeServer {
 
     pub fn searches(&self) -> Vec<String> {
         self.state.lock().unwrap().searches.clone()
+    }
+
+    pub fn fail_comment_search(&self, status: u16) {
+        self.state.lock().unwrap().failing_comment_search = Some(status);
     }
 
     pub fn fail_link_previews(&self, failing: bool) {
@@ -861,6 +866,9 @@ impl Backend for FakeServer {
 
     fn recent(&self) -> Result<Vec<Recent>, Error> {
         let mut state = self.state.lock().unwrap();
+        if state.signed_out {
+            return Err(Error::NotSignedIn);
+        }
         state.recent_asks += 1;
         if let Some(status) = state.failing_recent {
             return Err(Error::Server {
@@ -873,7 +881,16 @@ impl Backend for FakeServer {
 
     fn search_comments(&self, query: &str) -> Result<Vec<CommentHit>, Error> {
         let mut state = self.state.lock().unwrap();
+        if state.signed_out {
+            return Err(Error::NotSignedIn);
+        }
         state.searches.push(query.to_string());
+        if let Some(status) = state.failing_comment_search {
+            return Err(Error::Server {
+                status,
+                message: "failing".into(),
+            });
+        }
         let wanted = query.trim().to_lowercase();
         if wanted.is_empty() {
             return Ok(Vec::new());
