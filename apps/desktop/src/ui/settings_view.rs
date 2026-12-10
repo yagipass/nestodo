@@ -1469,6 +1469,7 @@ mod tests {
     use gpui::{Focusable, TestAppContext, VisualTestContext};
     use nestodo_desktop::api::StatsResponse;
     use nestodo_desktop::icon::ImageIcon;
+    use nestodo_desktop::jump::{CommentHit, Recent};
     use nestodo_desktop::thread::{CommentImage, LinkPreview, TimelineItem};
     use nestodo_desktop::webhook::WebhookEdit;
     use nestodo_desktop::wire::{Reply, Request, Todo};
@@ -1558,6 +1559,14 @@ mod tests {
         }
 
         fn timeline(&self, _: u64) -> Result<Vec<TimelineItem>, Error> {
+            Err(Error::Invalid("not used".into()))
+        }
+
+        fn recent(&self) -> Result<Vec<Recent>, Error> {
+            Err(Error::Invalid("not used".into()))
+        }
+
+        fn search_comments(&self, _: &str) -> Result<Vec<CommentHit>, Error> {
             Err(Error::Invalid("not used".into()))
         }
 

@@ -27,7 +27,7 @@ use nestodo_desktop::wire::Todo;
 use crate::ui::avatar::{Avatar, avatar_button, fetch_avatar};
 use crate::ui::backend::Backend;
 use crate::ui::icons::{APP_ICON, Icon};
-use crate::ui::outline_view::{OpenSearch, OutlineEvent, OutlineView, ToggleShowDone};
+use crate::ui::outline_view::{OpenJump, OpenSearch, OutlineEvent, OutlineView, ToggleShowDone};
 use crate::ui::settings_view::{SettingsEvent, SettingsView};
 use crate::ui::shortcuts::shortcuts_dialog;
 use crate::ui::stats_view::StatsView;
@@ -979,6 +979,20 @@ impl Root {
         }
     }
 
+    fn on_open_jump(&mut self, _: &OpenJump, window: &mut Window, cx: &mut Context<Self>) {
+        if self.modal_open(cx) {
+            return;
+        }
+        if let Screen::Ready(workspace) = &self.screen
+            && workspace.page == Page::Todos
+        {
+            workspace
+                .outline
+                .clone()
+                .update(cx, |outline, cx| outline.open_jump(window, cx));
+        }
+    }
+
     pub fn has_unsaved_changes(&self, cx: &App) -> bool {
         match &self.screen {
             Screen::Ready(workspace) => workspace.outline.read(cx).has_unsaved_changes(),
@@ -1554,6 +1568,7 @@ impl Render for Root {
             .on_action(cx.listener(Self::on_show_todos))
             .on_action(cx.listener(Self::on_toggle_show_done))
             .on_action(cx.listener(Self::on_open_search))
+            .on_action(cx.listener(Self::on_open_jump))
             .size_full()
             .bg(colors.bg)
             .text_color(colors.text)
@@ -1688,6 +1703,7 @@ mod tests {
     ) -> (Entity<Root>, &mut VisualTestContext) {
         cx.update(|cx| {
             cx.bind_keys(crate::ui::text_field::bindings());
+            cx.bind_keys(crate::ui::jump::bindings());
             cx.bind_keys(crate::ui::outline_view::bindings());
             cx.bind_keys(crate::ui::settings_view::bindings());
             cx.bind_keys(bindings());
@@ -2401,6 +2417,48 @@ mod tests {
             cx.debug_bounds("next-match").is_some(),
             "the search did not get what was typed"
         );
+    }
+
+    #[gpui::test]
+    fn the_jump_control_sits_before_the_search_in_the_title_bar_without_crowding_out_the_others_at_any_width(
+        cx: &mut TestAppContext,
+    ) {
+        let server = refusing_saves();
+        let prefs = TempDir::new();
+        let (_, _, cx) = open(cx, &server, &prefs);
+        for width in [MIN_WINDOW_WIDTH, NAMED_TITLE_BAR_WIDTH, 900.] {
+            cx.simulate_resize(gpui::size(px(width), px(400.)));
+            assert_in_a_row(
+                cx,
+                [
+                    "brand",
+                    "open-jump",
+                    "open-search",
+                    "show-completed",
+                    "account",
+                ],
+            );
+        }
+    }
+
+    #[gpui::test]
+    fn cmd_k_opens_the_jump_dialog_from_the_in_place_search_and_escape_closes_it(
+        cx: &mut TestAppContext,
+    ) {
+        let server = refusing_saves();
+        let prefs = TempDir::new();
+        let (_, outline, cx) = open(cx, &server, &prefs);
+        outline.update_in(cx, OutlineView::open_search);
+        cx.simulate_input("milk");
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("cmd-k");
+        cx.run_until_parked();
+        assert!(outline.read_with(cx, |outline, _| outline.has_modal()));
+
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(!outline.read_with(cx, |outline, _| outline.has_modal()));
     }
 
     fn assert_in_a_row<const N: usize>(cx: &mut VisualTestContext, controls: [&'static str; N]) {

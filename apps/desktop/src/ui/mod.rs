@@ -5,6 +5,7 @@ pub mod clamped_text;
 mod fake_backend;
 pub mod icon_picker;
 pub mod icons;
+pub mod jump;
 pub mod markdown_view;
 pub mod move_picker;
 pub mod outline_view;

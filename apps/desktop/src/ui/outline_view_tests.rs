@@ -1,13 +1,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use chrono::{Local, Utc};
 use gpui::{Entity, EntityInputHandler, TestAppContext, VisualTestContext};
 
+use nestodo_desktop::jump::RecentKind;
 use nestodo_desktop::prefs::DEFAULT_COMMENTS_WIDTH;
-use nestodo_desktop::thread::{Entry, TimelineItem};
+use nestodo_desktop::thread::{Entry, TimelineItem, Via, clock_time};
 
 use super::*;
 use crate::ui::fake_backend::{FakeServer, TempFile, png, seed};
+use crate::ui::jump::Section;
 use crate::ui::theme::Theme;
 use crate::ui::widgets::MIN_WINDOW_WIDTH;
 
@@ -21,6 +24,12 @@ impl Render for Shell {
             .outline
             .update(cx, |outline, cx| outline.render_tools(window, cx));
         div()
+            .key_context("Workspace")
+            .on_action(cx.listener(|shell, _: &OpenJump, window, cx| {
+                shell
+                    .outline
+                    .update(cx, |outline, cx| outline.open_jump(window, cx));
+            }))
             .size_full()
             .flex()
             .flex_col()
@@ -46,6 +55,7 @@ fn open_with_comments_width<'a>(
     cx.update(|cx| {
         cx.set_global(Theme::light());
         cx.bind_keys(crate::ui::text_field::bindings());
+        cx.bind_keys(crate::ui::jump::bindings());
         cx.bind_keys(crate::ui::move_picker::bindings());
         cx.bind_keys(crate::ui::icon_picker::bindings());
         cx.bind_keys(bindings());
@@ -4265,4 +4275,500 @@ fn the_saved_width_opens_the_comments_and_gives_way_to_the_outline_only_while_th
 
     cx.simulate_resize(gpui::size(px(900.), px(600.)));
     assert_eq!(pane_drawn_width(cx), px(500.));
+}
+
+fn house() -> FakeServer {
+    FakeServer::with(vec![
+        seed("Home"),
+        seed("Kitchen").under(1).collapsed(),
+        seed("Fix the fan")
+            .under(2)
+            .comment("Called the shop on Monday. They said the XX-123 filter fits our fan."),
+        seed("Buy filters").under(2).done(),
+        seed("Trip"),
+        seed("Book the train").under(5),
+    ])
+}
+
+fn did(id: u64, kind: RecentKind, days_ago: i64, via: Option<Via>) -> Recent {
+    Recent {
+        id,
+        kind,
+        at: Utc::now() - chrono::TimeDelta::days(days_ago),
+        via,
+    }
+}
+
+fn worked_on() -> Vec<Recent> {
+    vec![
+        did(3, RecentKind::Commented, 0, Some(Via::Mcp)),
+        did(99, RecentKind::Created, 0, None),
+        did(6, RecentKind::Created, 0, None),
+        did(4, RecentKind::Completed, 30, None),
+    ]
+}
+
+fn jump_open(view: &Entity<OutlineView>, cx: &mut VisualTestContext) -> bool {
+    view.read_with(cx, |view, _| view.jump.is_some())
+}
+
+fn sections(view: &Entity<OutlineView>, cx: &mut VisualTestContext) -> Vec<Section> {
+    view.read_with(cx, |view, cx| {
+        view.jump
+            .as_ref()
+            .expect("the jump dialog is open")
+            .read(cx)
+            .sections()
+            .to_vec()
+    })
+}
+
+fn listed(
+    view: &Entity<OutlineView>,
+    cx: &mut VisualTestContext,
+) -> Vec<(&'static str, Vec<String>)> {
+    sections(view, cx)
+        .into_iter()
+        .map(|section| {
+            (
+                section.label,
+                section
+                    .choices
+                    .into_iter()
+                    .map(|choice| choice.title)
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+fn chosen(view: &Entity<OutlineView>, cx: &mut VisualTestContext) -> usize {
+    view.read_with(cx, |view, cx| {
+        view.jump
+            .as_ref()
+            .expect("the jump dialog is open")
+            .read(cx)
+            .active()
+    })
+}
+
+fn no_matches(view: &Entity<OutlineView>, cx: &mut VisualTestContext) -> bool {
+    view.read_with(cx, |view, cx| {
+        view.jump
+            .as_ref()
+            .expect("the jump dialog is open")
+            .read(cx)
+            .no_matches()
+    })
+}
+
+#[gpui::test]
+fn cmd_k_lists_recent_work_by_day_saying_what_was_done_and_when_so_the_last_thing_touched_is_one_key_away(
+    cx: &mut TestAppContext,
+) {
+    let recent = worked_on();
+    let commented_at = recent[0].at;
+    let added_at = recent[2].at;
+    let server = Arc::new(house().with_recent(recent));
+    let (view, cx) = open(cx, &server, false);
+    settle(cx);
+    focus(&view, cx, "Trip", 0);
+
+    cx.simulate_keystrokes("cmd-k");
+    settle(cx);
+
+    assert!(jump_open(&view, cx));
+    assert_eq!(server.recent_asks(), 1);
+    assert_eq!(
+        listed(&view, cx),
+        [
+            ("Today", vec!["Fix the fan".into(), "Book the train".into()]),
+            ("Earlier", vec!["Buy filters".into()]),
+        ]
+    );
+    let shown = sections(&view, cx);
+    let fan = &shown[0].choices[0];
+    assert_eq!(fan.path, "Home \u{203a} Kitchen");
+    assert_eq!(
+        fan.said.as_deref(),
+        Some(format!("Claude commented at {}", clock_time(commented_at, &Local)).as_str())
+    );
+    assert!(fan.by_claude && !fan.done);
+    let train = &shown[0].choices[1];
+    assert_eq!(train.path, "Trip");
+    assert_eq!(
+        train.said.as_deref(),
+        Some(format!("added at {}", clock_time(added_at, &Local)).as_str())
+    );
+    let filters = &shown[1].choices[0];
+    assert!(filters.done);
+    assert!(
+        filters
+            .said
+            .as_deref()
+            .is_some_and(|said| said.starts_with("completed on ")),
+        "{:?}",
+        filters.said
+    );
+    assert_eq!(chosen(&view, cx), 0);
+    assert!(cx.debug_bounds("jump-choice-0").is_some());
+}
+
+#[gpui::test]
+fn the_open_chip_hides_completed_todos_from_recent_work_and_all_brings_them_back(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house().with_recent(worked_on()));
+    let (view, cx) = open(cx, &server, true);
+    settle(cx);
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+
+    click_on(cx, "show-open");
+    assert_eq!(
+        listed(&view, cx),
+        [("Today", vec!["Fix the fan".into(), "Book the train".into()])]
+    );
+
+    click_on(cx, "show-all");
+    assert_eq!(listed(&view, cx).len(), 2);
+}
+
+#[gpui::test]
+fn recent_work_is_asked_for_each_time_the_dialog_opens_showing_the_last_list_at_once_and_keeping_it_if_the_new_one_fails(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house().with_recent(worked_on()));
+    let (view, cx) = open(cx, &server, true);
+    settle(cx);
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+    cx.simulate_keystrokes("escape");
+    assert!(!jump_open(&view, cx));
+    server.fail_recent(503);
+
+    let at_once = view.update_in(cx, |view, window, cx| {
+        view.open_jump(window, cx);
+        view.jump.as_ref().unwrap().read(cx).sections().len()
+    });
+    settle(cx);
+
+    assert_eq!(at_once, 2);
+    assert_eq!(server.recent_asks(), 2);
+    assert_eq!(listed(&view, cx).len(), 2);
+    assert!(cx.debug_bounds("recent-failed").is_some());
+}
+
+#[gpui::test]
+fn when_recent_work_cannot_be_loaded_the_dialog_says_so_and_typing_still_finds_todos(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house());
+    server.fail_recent(503);
+    let (view, cx) = open(cx, &server, true);
+    settle(cx);
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+
+    assert_eq!(listed(&view, cx), []);
+    assert!(view.read_with(cx, |view, cx| {
+        view.jump.as_ref().unwrap().read(cx).recent_failed()
+    }));
+    assert!(cx.debug_bounds("recent-failed").is_some());
+
+    cx.simulate_input("fan");
+    assert_eq!(listed(&view, cx), [("Todos", vec!["Fix the fan".into()])]);
+    assert!(cx.debug_bounds("recent-failed").is_none());
+}
+
+#[gpui::test]
+fn typing_finds_todos_hidden_under_a_collapsed_parent_or_completed_by_their_own_or_their_parents_names(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house());
+    let (view, cx) = open(cx, &server, false);
+    settle(cx);
+    assert_eq!(
+        titles(&view, cx),
+        ["Home", "  Kitchen", "Trip", "  Book the train"]
+    );
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+
+    cx.simulate_input("kitchen");
+
+    assert_eq!(
+        listed(&view, cx),
+        [(
+            "Todos",
+            vec!["Kitchen".into(), "Fix the fan".into(), "Buy filters".into()]
+        )]
+    );
+    let found = sections(&view, cx);
+    assert_eq!(found[0].choices[1].path, "Home \u{203a} Kitchen");
+    assert!(found[0].choices[2].done);
+}
+
+#[gpui::test]
+fn enter_reveals_the_chosen_todo_by_expanding_its_parents_on_the_server_too_then_makes_it_current_and_opens_its_comments(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house());
+    let (view, cx) = open(cx, &server, false);
+    settle(cx);
+    focus(&view, cx, "Trip", 0);
+    cx.simulate_keystrokes("cmd-k");
+    cx.simulate_input("fix fan");
+
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+
+    assert!(!jump_open(&view, cx));
+    assert_eq!(
+        titles(&view, cx),
+        [
+            "Home",
+            "  Kitchen",
+            "    Fix the fan",
+            "Trip",
+            "  Book the train"
+        ]
+    );
+    assert_eq!(focused(&view, cx), Some(("Fix the fan".into(), 11)));
+    assert_eq!(thread_of(&view, cx).as_deref(), Some("Fix the fan"));
+    assert!(
+        !server.tree().contains("Kitchen [collapsed]"),
+        "{}",
+        server.tree()
+    );
+    assert!(!view.read_with(cx, |view, _| view.show_done));
+
+    cx.simulate_keystrokes("cmd-z");
+    settle(cx);
+    assert_eq!(
+        titles(&view, cx),
+        ["Home", "  Kitchen", "Trip", "  Book the train"]
+    );
+    assert!(
+        server.tree().contains("Kitchen [collapsed]"),
+        "{}",
+        server.tree()
+    );
+}
+
+#[gpui::test]
+fn choosing_a_completed_todo_turns_on_show_completed_so_the_row_can_be_seen(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house());
+    let (view, cx) = open(cx, &server, false);
+    settle(cx);
+    view.update_in(cx, OutlineView::open_jump);
+    cx.simulate_input("filters");
+
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+
+    assert!(view.read_with(cx, |view, _| view.show_done));
+    assert_eq!(focused(&view, cx), Some(("Buy filters".into(), 11)));
+    assert_eq!(thread_of(&view, cx).as_deref(), Some("Buy filters"));
+}
+
+#[gpui::test]
+fn the_row_jumped_to_is_brought_to_the_middle_of_the_outline_and_flashes_briefly_so_the_eye_finds_it(
+    cx: &mut TestAppContext,
+) {
+    let server = long_list();
+    let (view, cx) = open(cx, &server, true);
+    cx.simulate_resize(gpui::size(px(600.), px(400.)));
+    focus(&view, cx, "Row 1", 0);
+    view.update_in(cx, OutlineView::open_jump);
+    cx.simulate_input("row 30");
+
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    let viewport = view.read_with(cx, |view, _| view.scroll.bounds());
+    let row = cx.debug_bounds("title-t30").expect("the row was drawn");
+    assert!(
+        (row.center().y - viewport.center().y).abs() <= px(17.),
+        "the row is centred at {:?}, the outline at {:?}",
+        row.center().y,
+        viewport.center().y
+    );
+    assert!(cx.debug_bounds("flash-t30").is_some());
+
+    cx.executor().advance_clock(Duration::from_millis(1300));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("flash-t30").is_none());
+}
+
+#[gpui::test]
+fn the_arrow_keys_and_ctrl_n_and_p_move_the_choice_and_enter_opens_the_one_chosen(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house().with_recent(worked_on()));
+    let (view, cx) = open(cx, &server, true);
+    settle(cx);
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+
+    cx.simulate_keystrokes("down");
+    assert_eq!(chosen(&view, cx), 1);
+    cx.simulate_keystrokes("ctrl-p");
+    assert_eq!(chosen(&view, cx), 0);
+    cx.simulate_keystrokes("ctrl-n down down");
+    assert_eq!(chosen(&view, cx), 2);
+
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(focused(&view, cx), Some(("Buy filters".into(), 11)));
+}
+
+#[gpui::test]
+fn clicking_a_choice_jumps_to_it(cx: &mut TestAppContext) {
+    let server = Arc::new(house().with_recent(worked_on()));
+    let (view, cx) = open(cx, &server, true);
+    settle(cx);
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+
+    click_on(cx, "jump-choice-1");
+    settle(cx);
+
+    assert!(!jump_open(&view, cx));
+    assert_eq!(focused(&view, cx), Some(("Book the train".into(), 14)));
+    assert_eq!(thread_of(&view, cx).as_deref(), Some("Book the train"));
+}
+
+#[gpui::test]
+fn escape_closes_the_dialog_and_gives_the_keyboard_back_to_where_the_caret_was(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house());
+    let (view, cx) = open(cx, &server, false);
+    settle(cx);
+    focus(&view, cx, "Trip", 2);
+    cx.simulate_keystrokes("cmd-k");
+    cx.simulate_input("fan");
+
+    cx.simulate_keystrokes("escape");
+
+    assert!(!jump_open(&view, cx));
+    assert_eq!(focused(&view, cx), Some(("Trip".into(), 2)));
+    assert_eq!(
+        titles(&view, cx),
+        ["Home", "  Kitchen", "Trip", "  Book the train"]
+    );
+}
+
+#[gpui::test]
+fn escape_gives_the_keyboard_back_to_the_comment_box_when_the_dialog_was_opened_from_it(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Bread");
+    assert!(composer_focused(&view, cx));
+
+    cx.simulate_keystrokes("cmd-k");
+    assert!(jump_open(&view, cx));
+    cx.simulate_keystrokes("escape");
+
+    assert!(!jump_open(&view, cx));
+    assert!(composer_focused(&view, cx));
+}
+
+#[gpui::test]
+fn comments_are_searched_once_typing_pauses_and_show_the_words_found_in_context(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(house());
+    let (view, cx) = open(cx, &server, true);
+    settle(cx);
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+
+    cx.simulate_input("xx-123");
+    assert_eq!(server.searches(), Vec::<String>::new());
+    assert_eq!(listed(&view, cx), []);
+    assert!(!no_matches(&view, cx));
+
+    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.run_until_parked();
+
+    assert_eq!(server.searches(), ["xx-123"]);
+    assert_eq!(
+        listed(&view, cx),
+        [("Comments", vec!["Fix the fan".into()])]
+    );
+    let hit = &sections(&view, cx)[0].choices[0];
+    assert_eq!(hit.path, "Home \u{203a} Kitchen");
+    assert_eq!(
+        hit.excerpt.as_deref(),
+        Some("\u{2026}They said the XX-123 filter fits our fan.")
+    );
+}
+
+#[gpui::test]
+fn no_matches_is_said_only_once_the_comment_search_has_answered_too(cx: &mut TestAppContext) {
+    let server = Arc::new(house());
+    let (view, cx) = open(cx, &server, true);
+    settle(cx);
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+
+    cx.simulate_input("zebra");
+    assert!(!no_matches(&view, cx));
+
+    settle(cx);
+    assert!(no_matches(&view, cx));
+    assert_eq!(listed(&view, cx), []);
+}
+
+#[gpui::test]
+fn clicking_a_parent_in_the_comments_trail_jumps_to_it_and_shows_its_comments(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(FakeServer::with(vec![
+        seed("Home"),
+        seed("Kitchen").under(1),
+        seed("Fix the fan").under(2),
+    ]));
+    let (view, cx) = open(cx, &server, true);
+    settle(cx);
+    open_comments_on(&view, cx, "Fix the fan");
+
+    click_on(cx, "crumb-t1");
+    settle(cx);
+
+    assert_eq!(focused(&view, cx), Some(("Home".into(), 4)));
+    assert_eq!(thread_of(&view, cx).as_deref(), Some("Home"));
+}
+
+#[gpui::test]
+fn the_title_bar_offers_a_jump_box_when_there_is_room_an_icon_when_narrow_and_nothing_while_searching(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    cx.simulate_resize(gpui::size(px(800.), px(400.)));
+    let jump = cx
+        .debug_bounds("open-jump")
+        .expect("the jump box was drawn");
+    assert!(jump.size.width > px(200.), "{:?}", jump.size.width);
+
+    cx.simulate_resize(gpui::size(px(MIN_WINDOW_WIDTH), px(400.)));
+    let jump = cx
+        .debug_bounds("open-jump")
+        .expect("the jump button was drawn");
+    assert_eq!(jump.size.width, px(32.));
+
+    click_on(cx, "open-jump");
+    assert!(jump_open(&view, cx));
+    cx.simulate_keystrokes("escape");
+
+    click_on(cx, "open-search");
+    assert!(searching(&view, cx));
+    assert!(cx.debug_bounds("open-jump").is_none());
 }
