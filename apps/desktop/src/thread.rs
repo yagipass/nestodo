@@ -3,6 +3,8 @@ use std::fmt::Display;
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use serde::{Deserialize, Deserializer};
 
+use crate::title::{find_links, link_target};
+
 pub const MAX_COMMENT_IMAGES: usize = 4;
 const PREVIEWED_SCHEME: &str = "https://";
 
@@ -126,13 +128,21 @@ pub fn image_count(count: usize) -> String {
 }
 
 #[must_use]
-pub fn done_label(done: bool, drafted: bool) -> &'static str {
-    match (drafted, done) {
-        (true, false) => "Post & done",
-        (true, true) => "Post & reopen",
-        (false, false) => "Mark done",
-        (false, true) => "Reopen",
+pub fn sole_link_of(body: &str) -> Option<String> {
+    let text = body.trim();
+    match find_links(text).as_slice() {
+        [link] if link.start == 0 && link.end == text.len() && link_target(&link.url).is_some() => {
+            Some(link.url.clone())
+        }
+        _ => None,
     }
+}
+
+#[must_use]
+pub fn link_path(url: &str) -> Option<&str> {
+    let rest = url.find("://").map_or(url, |at| &url[at + 3..]);
+    let path = rest.find(['/', '?', '#']).map_or("", |at| &rest[at..]);
+    (!matches!(path, "" | "/")).then_some(path)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -289,16 +299,43 @@ mod tests {
     }
 
     #[test]
-    fn names_the_post_whenever_something_is_written_so_marking_a_todo_done_never_sends_a_note_without_saying_so()
-     {
-        assert_eq!(done_label(false, true), "Post & done");
-        assert_eq!(done_label(true, true), "Post & reopen");
+    fn a_comment_that_is_only_a_link_is_told_apart_so_its_card_can_stand_in_for_the_bare_address() {
+        assert_eq!(
+            sole_link_of("  https://example.com/article\n").as_deref(),
+            Some("https://example.com/article")
+        );
     }
 
     #[test]
-    fn names_only_the_change_when_nothing_is_written_so_it_reads_as_marking_the_todo_alone() {
-        assert_eq!(done_label(false, false), "Mark done");
-        assert_eq!(done_label(true, false), "Reopen");
+    fn words_around_a_link_or_a_second_link_keep_the_comment_as_text_so_nothing_written_is_hidden()
+    {
+        assert_eq!(sole_link_of("read https://example.com/article later"), None);
+        assert_eq!(
+            sole_link_of("https://example.com/a https://example.com/b"),
+            None
+        );
+        assert_eq!(sole_link_of("[the form](https://example.com/form)"), None);
+        assert_eq!(sole_link_of(""), None);
+    }
+
+    #[test]
+    fn a_lone_address_that_cannot_be_opened_stays_as_text_instead_of_vanishing_without_a_card() {
+        assert_eq!(sole_link_of("https://[oops"), None);
+    }
+
+    #[test]
+    fn a_card_without_a_page_title_says_where_on_the_site_the_link_goes() {
+        assert_eq!(
+            link_path("https://example.com/docs/setup?lang=ja"),
+            Some("/docs/setup?lang=ja")
+        );
+        assert_eq!(link_path("https://example.com#top"), Some("#top"));
+    }
+
+    #[test]
+    fn a_link_to_the_front_page_has_no_path_to_repeat_under_the_site_name() {
+        assert_eq!(link_path("https://example.com"), None);
+        assert_eq!(link_path("https://example.com/"), None);
     }
 
     #[test]

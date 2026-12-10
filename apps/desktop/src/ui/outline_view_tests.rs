@@ -930,27 +930,27 @@ fn sent_paths(server: &FakeServer) -> Vec<(&'static str, String)> {
 }
 
 #[gpui::test]
-fn mark_done_beside_post_completes_the_todo_from_its_comments_and_reopen_there_brings_it_back_without_leaving_the_comment_box(
+fn the_check_beside_the_title_completes_the_todo_from_its_comments_and_reopens_it_there_without_leaving_the_comment_box(
     cx: &mut TestAppContext,
 ) {
     let server = groceries();
     let (view, cx) = open(cx, &server, true);
     open_comments_on(&view, cx, "Bread");
 
-    click_on(cx, "finish-todo");
+    click_on(cx, "thread-check");
     settle(cx);
     assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread [done]\nTrip");
     assert_eq!(log(&view, cx), ["Created", "Completed"]);
     assert!(composer_focused(&view, cx));
 
-    click_on(cx, "finish-todo");
+    click_on(cx, "thread-check");
     settle(cx);
     assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread\nTrip");
     assert_eq!(log(&view, cx), ["Created", "Completed", "Reopened"]);
 }
 
 #[gpui::test]
-fn post_and_done_sends_the_note_before_completing_so_the_log_reads_the_note_and_then_the_completion(
+fn checking_the_todo_from_its_comments_leaves_a_half_written_note_in_the_box_instead_of_posting_it(
     cx: &mut TestAppContext,
 ) {
     let server = groceries();
@@ -958,7 +958,7 @@ fn post_and_done_sends_the_note_before_completing_so_the_log_reads_the_note_and_
     open_comments_on(&view, cx, "Bread");
 
     cx.simulate_input("bought the sourdough");
-    click_on(cx, "finish-todo");
+    click_on(cx, "thread-check");
     settle(cx);
 
     let bread = server
@@ -970,25 +970,16 @@ fn post_and_done_sends_the_note_before_completing_so_the_log_reads_the_note_and_
         .id;
     assert_eq!(
         sent_paths(&server),
-        [
-            ("POST", format!("/api/v1/todos/{bread}/comments")),
-            ("PATCH", format!("/api/v1/todos/{bread}")),
-        ]
+        [("PATCH", format!("/api/v1/todos/{bread}"))]
     );
-    assert_eq!(
-        server.tree(),
-        "Groceries\n  Milk\n  Bread [done] [comment: bought the sourdough]\nTrip"
-    );
-    assert_eq!(
-        log(&view, cx),
-        ["Created", "bought the sourdough", "Completed"]
-    );
-    assert_eq!(comments_on(&view, cx, "Bread"), 1);
-    assert_eq!(composer_text(&view, cx), "");
+    assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread [done]\nTrip");
+    assert_eq!(log(&view, cx), ["Created", "Completed"]);
+    assert_eq!(comments_on(&view, cx, "Bread"), 0);
+    assert_eq!(composer_text(&view, cx), "bought the sourdough");
 }
 
 #[gpui::test]
-fn post_and_done_on_a_todo_with_open_todos_under_it_asks_first_and_cancelling_sends_nothing_and_keeps_the_note(
+fn checking_a_todo_with_open_todos_under_it_from_its_comments_asks_first_and_cancelling_changes_nothing(
     cx: &mut TestAppContext,
 ) {
     let server = half_bought();
@@ -996,7 +987,7 @@ fn post_and_done_on_a_todo_with_open_todos_under_it_asks_first_and_cancelling_se
     open_comments_on(&view, cx, "Groceries");
     cx.simulate_input("bought the rest");
 
-    click_on(cx, "finish-todo");
+    click_on(cx, "thread-check");
     assert_eq!(
         cx.pending_prompt(),
         Some((
@@ -1007,17 +998,17 @@ fn post_and_done_on_a_todo_with_open_todos_under_it_asks_first_and_cancelling_se
     cx.simulate_prompt_answer("Cancel");
     settle(cx);
     assert_eq!(server.sent(), [] as [nestodo_desktop::wire::Request; 0]);
-    assert_eq!(composer_text(&view, cx), "bought the rest");
     assert_eq!(log(&view, cx), ["Created"]);
 
-    click_on(cx, "finish-todo");
+    click_on(cx, "thread-check");
     cx.simulate_prompt_answer("Mark all as done");
     settle(cx);
     assert_eq!(
         server.tree(),
-        "Groceries [done] [comment: bought the rest]\n  Milk [done]\n  Bread [done]\nTrip"
+        "Groceries [done]\n  Milk [done]\n  Bread [done]\nTrip"
     );
-    assert_eq!(log(&view, cx), ["Created", "bought the rest", "Completed"]);
+    assert_eq!(log(&view, cx), ["Created", "Completed"]);
+    assert_eq!(composer_text(&view, cx), "bought the rest");
 }
 
 #[gpui::test]
@@ -1028,12 +1019,12 @@ fn done_from_the_comments_with_completed_todos_hidden_keeps_the_pane_on_the_todo
     let (view, cx) = open(cx, &server, false);
     open_comments_on(&view, cx, "Bread");
 
-    click_on(cx, "finish-todo");
+    click_on(cx, "thread-check");
     settle(cx);
     assert_eq!(titles(&view, cx), ["Groceries", "  Milk", "Trip"]);
     assert_eq!(thread_of(&view, cx).as_deref(), Some("Bread"));
 
-    click_on(cx, "finish-todo");
+    click_on(cx, "thread-check");
     settle(cx);
     assert_eq!(
         titles(&view, cx),
@@ -2719,7 +2710,7 @@ fn reopening_offers_no_undo_and_neither_does_mark_done_in_the_comments_which_has
     assert!(!offers_undo(cx));
 
     open_comments_on(&view, cx, "Bread");
-    click_on(cx, "finish-todo");
+    click_on(cx, "thread-check");
     settle(cx);
 
     assert_eq!(server.tree(), "Groceries\n  Milk\n  Bread [done]\nTrip");
@@ -3986,9 +3977,9 @@ fn a_comment_whose_link_is_an_https_page_shows_its_card_between_the_text_and_the
         "{card:?} is not above {pictures:?}"
     );
     let thumbnail = drawn(cx, "link-card-1-picture");
-    assert_eq!(thumbnail.size, size(px(96.), px(64.)));
+    assert_eq!(thumbnail.size, size(px(64.), px(40.)));
     assert!(cx.debug_bounds("link-card-1-image").is_some());
-    assert_eq!(drawn(cx, "link-card-1-title").size.height, px(36.));
+    assert_eq!(drawn(cx, "link-card-1-title").size.height, px(40.));
     assert_eq!(drawn(cx, "link-card-1-host").size.height, px(16.));
     assert_eq!(server.page_picture_downloads(), 1);
 
@@ -4004,7 +3995,7 @@ fn only_a_comment_with_an_https_link_asks_the_server_for_a_card_and_only_once_ho
         FakeServer::with(vec![
             seed("Reading")
                 .comment("call the dentist")
-                .comment("http://example.com/plain")
+                .comment("the old page http://example.com/plain")
                 .comment("read https://example.com/article later"),
             seed("Trip"),
         ])
@@ -4104,6 +4095,53 @@ fn a_comment_is_not_asked_about_while_it_is_being_edited_and_is_asked_about_once
     settle(cx);
     assert_eq!(server.link_preview_asks(), [1, 1]);
     assert!(cx.debug_bounds("link-card-1").is_some());
+}
+
+#[gpui::test]
+fn a_comment_that_is_only_a_link_shows_the_card_in_place_of_the_bare_address(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(
+        FakeServer::with(vec![seed("Reading").comment(ARTICLE)]).with_page(
+            ARTICLE,
+            Some("Ten tips"),
+            None,
+        ),
+    );
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Reading");
+
+    assert!(cx.debug_bounds("comment-text-1-1").is_none());
+    assert!(cx.debug_bounds("link-card-1-title").is_some());
+    assert!(cx.debug_bounds("link-card-1-placeholder").is_none());
+    click_on(cx, "link-card-1");
+    assert_eq!(cx.opened_url().as_deref(), Some(ARTICLE));
+}
+
+#[gpui::test]
+fn a_comment_that_is_only_a_link_the_server_cannot_describe_still_shows_where_it_goes_instead_of_waiting_forever(
+    cx: &mut TestAppContext,
+) {
+    let server = Arc::new(FakeServer::with(vec![
+        seed("Reading")
+            .comment("https://example.com/docs/setup")
+            .comment("http://example.org/plain"),
+    ]));
+    server.fail_link_previews(true);
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Reading");
+
+    assert_eq!(server.link_preview_asks(), [1]);
+    for (card, placeholder) in [
+        ("link-card-1", "link-card-1-placeholder"),
+        ("link-card-2", "link-card-2-placeholder"),
+    ] {
+        assert!(cx.debug_bounds(card).is_some(), "{card} was not drawn");
+        assert!(cx.debug_bounds(placeholder).is_none(), "{card} still waits");
+    }
+    assert!(cx.debug_bounds("link-card-1-tile").is_some());
+    click_on(cx, "link-card-2");
+    assert_eq!(cx.opened_url().as_deref(), Some("http://example.org/plain"));
 }
 
 #[gpui::test]

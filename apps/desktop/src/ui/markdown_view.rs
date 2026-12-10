@@ -89,7 +89,7 @@ impl View<'_> {
                 background_color: if part.matched {
                     Some(self.colors.matched)
                 } else {
-                    marks.code.then_some(self.colors.accent_soft)
+                    marks.code.then_some(self.colors.accent_soft_on_bg)
                 },
                 underline: marks.linked.then_some(UnderlineStyle {
                     thickness: px(1.),
@@ -183,7 +183,7 @@ impl View<'_> {
             .px(px(12.))
             .py(px(8.))
             .rounded(px(10.))
-            .bg(self.colors.accent_soft)
+            .bg(self.colors.accent_soft_on_bg)
             .font_family(CODE_FONT)
             .text_size(px(13.))
             .line_height(px(20.))

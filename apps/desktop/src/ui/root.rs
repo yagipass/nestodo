@@ -587,9 +587,6 @@ impl Root {
             return;
         };
         workspace.profile = Some(profile);
-        workspace
-            .outline
-            .update(cx, |outline, cx| outline.set_avatar(avatar.clone(), cx));
         workspace.avatar = avatar;
         cx.notify();
     }
@@ -1143,59 +1140,65 @@ impl Root {
         let bounds = self.account_bounds.clone();
         let open = self.menu_open;
         let named = window.viewport_size().width >= px(NAMED_TITLE_BAR_WIDTH);
-        bar.child(
-            div()
-                .id("brand")
-                .debug_selector(|| "brand".into())
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .cursor_pointer()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.show_page(Page::Todos, window, cx);
-                }))
-                .child(img(APP_ICON).size(px(24.)).flex_none())
-                .when(named, |brand| {
-                    brand.child(
-                        div()
-                            .font_family(FIGTREE)
-                            .text_size(px(17.))
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_color(colors.text)
-                            .child("Nestodo"),
-                    )
-                }),
-        )
-        .child(div().flex_1())
-        .children(tools)
-        .child(
-            div()
-                .relative()
-                .flex()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(
-                    match &avatar {
-                        Some(avatar) => avatar_button("account", avatar, colors.hover_on_bg, cx),
-                        None => icon_button("account", Icon::Account, 19., colors.hover_on_bg, cx),
-                    }
-                    .debug_selector(|| "account".into())
-                    .when(open, |button| button.bg(colors.hover_on_bg))
-                    .child(
-                        canvas(
-                            move |bounds_now, _, _| bounds.set(bounds_now),
-                            |_, (), _, _| {},
-                        )
-                        .absolute()
-                        .size_full(),
-                    )
+        let ruled = page == Page::Todos && outline.read(cx).comments_open();
+        bar.when(ruled, |bar| bar.border_b_1().border_color(colors.border))
+            .child(
+                div()
+                    .id("brand")
+                    .debug_selector(|| "brand".into())
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.toggle_menu(window, cx);
-                    })),
-                )
-                .children(menu),
-        )
-        .into_any_element()
+                        this.show_page(Page::Todos, window, cx);
+                    }))
+                    .child(img(APP_ICON).size(px(24.)).flex_none())
+                    .when(named, |brand| {
+                        brand.child(
+                            div()
+                                .font_family(FIGTREE)
+                                .text_size(px(17.))
+                                .font_weight(FontWeight::EXTRA_BOLD)
+                                .text_color(colors.text)
+                                .child("Nestodo"),
+                        )
+                    }),
+            )
+            .child(div().flex_1())
+            .children(tools)
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(
+                        match &avatar {
+                            Some(avatar) => {
+                                avatar_button("account", avatar, colors.hover_on_bg, cx)
+                            }
+                            None => {
+                                icon_button("account", Icon::Account, 19., colors.hover_on_bg, cx)
+                            }
+                        }
+                        .debug_selector(|| "account".into())
+                        .when(open, |button| button.bg(colors.hover_on_bg))
+                        .child(
+                            canvas(
+                                move |bounds_now, _, _| bounds.set(bounds_now),
+                                |_, (), _, _| {},
+                            )
+                            .absolute()
+                            .size_full(),
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.toggle_menu(window, cx);
+                        })),
+                    )
+                    .children(menu),
+            )
+            .into_any_element()
     }
 
     fn render_server_line(&self, cx: &Context<Self>) -> AnyElement {
