@@ -3,7 +3,7 @@ use std::fmt::Display;
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use serde::{Deserialize, Deserializer};
 
-use crate::title::find_links;
+use crate::title::{find_links, link_target};
 
 pub const MAX_COMMENT_IMAGES: usize = 4;
 const PREVIEWED_SCHEME: &str = "https://";
@@ -131,7 +131,9 @@ pub fn image_count(count: usize) -> String {
 pub fn sole_link_of(body: &str) -> Option<String> {
     let text = body.trim();
     match find_links(text).as_slice() {
-        [link] if link.start == 0 && link.end == text.len() => Some(link.url.clone()),
+        [link] if link.start == 0 && link.end == text.len() && link_target(&link.url).is_some() => {
+            Some(link.url.clone())
+        }
         _ => None,
     }
 }
@@ -314,6 +316,11 @@ mod tests {
         );
         assert_eq!(sole_link_of("[the form](https://example.com/form)"), None);
         assert_eq!(sole_link_of(""), None);
+    }
+
+    #[test]
+    fn a_lone_address_that_cannot_be_opened_stays_as_text_instead_of_vanishing_without_a_card() {
+        assert_eq!(sole_link_of("https://[oops"), None);
     }
 
     #[test]
