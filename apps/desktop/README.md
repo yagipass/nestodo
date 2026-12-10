@@ -23,7 +23,7 @@ Or build an app that runs without Nix, from the repo root:
 
 ```sh
 cd apps/desktop
-nix develop ../..#cli --command ./bundle.sh
+nix develop ../..#desktop --command ./bundle.sh
 ```
 
 Then move `target/release/Nestodo.app` to Applications.

@@ -38,7 +38,7 @@ pub fn summarize(days: &[Day], range: usize) -> Summary {
     let previous = &days[len.saturating_sub(2 * range)..len.saturating_sub(range)];
     let first = current.first();
     Summary {
-        since: first.map(|day| day.date.clone()).unwrap_or_default(),
+        since: first.map_or_default(|day| day.date.clone()),
         completed: total_completed(current),
         completed_before: total_completed(previous),
         added: total_added(current),

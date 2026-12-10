@@ -840,7 +840,7 @@ impl Root {
                     settings.update(cx, SettingsView::reload);
                 } else {
                     let backend: Arc<dyn Backend> = workspace.client.clone();
-                    let server = self.base.as_ref().map(api::label).unwrap_or_default();
+                    let server = self.base.as_ref().map_or_default(api::label);
                     let appearance = self.prefs.appearance;
                     let settings = cx.new(|cx| SettingsView::new(backend, server, appearance, cx));
                     let subscription = cx.subscribe_in(

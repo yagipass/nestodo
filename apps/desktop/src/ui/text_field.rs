@@ -1182,14 +1182,6 @@ struct Prepainted {
     placeholder: bool,
 }
 
-impl IntoElement for FieldElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 fn runs_for(
     content: &str,
     marked: Option<&Range<usize>>,

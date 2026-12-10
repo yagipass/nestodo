@@ -73,12 +73,8 @@ impl WebhookForm {
                 .unwrap_or_default(),
             url_secret: webhook.is_none_or(|webhook| webhook.url.is_none()),
             token: Some(String::new()),
-            headers: webhook
-                .map(|webhook| webhook.headers.clone())
-                .unwrap_or_default(),
-            project: webhook
-                .map(|webhook| webhook.project.clone())
-                .unwrap_or_default(),
+            headers: webhook.map_or_default(|webhook| webhook.headers.clone()),
+            project: webhook.map_or_default(|webhook| webhook.project.clone()),
             existing: webhook.cloned(),
         }
     }

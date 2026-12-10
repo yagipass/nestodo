@@ -4,11 +4,11 @@ I develop Nestodo for my family and do not take issues or pull requests from oth
 
 ## Setup
 
-Install [Nix](https://nixos.org/) with flakes and [direnv](https://direnv.net/), then run `direnv allow` at the repo root, in `apps/cli`, in `apps/desktop` and in `apps/android`. Each directory loads its dev shell from `flake.nix` and installs the git hooks. Without direnv, use `nix develop`, `nix develop .#cli` or `nix develop .#android`.
+Install [Nix](https://nixos.org/) with flakes and [direnv](https://direnv.net/), then run `direnv allow` at the repo root, in `apps/cli`, in `apps/desktop` and in `apps/android`. Each directory loads its dev shell from `flake.nix` and installs the git hooks. Without direnv, use `nix develop`, `nix develop .#cli`, `nix develop .#desktop` or `nix develop .#android`.
 
 - The root shell provides Node.js and pnpm. Run `pnpm install` at the root.
 - pnpm in nixpkgs lags behind, so `nix/pnpm.nix` installs the official release binaries at the version of `packageManager` in `package.json`. Every Monday, `pnpm.yml` opens a pull request that moves it to the newest release that is 7 days old. To move to another version now, run **Update pnpm** under **Actions** with that version.
-- The `cli` shell provides the Rust toolchain. `apps/desktop` uses it too.
+- The `cli` shell provides the Rust toolchain. The `desktop` shell provides Rust 1.100, which GPUI needs and nixpkgs does not make its default yet.
 - The `android` shell provides the Android SDK, the emulator (on Apple silicon) and JDK 25, and writes the SDK path to `apps/android/local.properties`. Without direnv, run Gradle from `apps/android` as `nix develop ../..#android -c ./gradlew ...`.
 
 ## Build and test

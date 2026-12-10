@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use gpui::{
     App, AvailableSpace, Bounds, ContentMask, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Point, SharedString, Style, TextAlign,
-    TextRun, Window, WrappedLine, WrappedLineLayout, fill, point, px, size,
+    InspectorElementId, LayoutId, Pixels, Point, SharedString, Style, TextAlign, TextRun, Window,
+    WrappedLine, WrappedLineLayout, fill, point, px, size,
 };
 
 use crate::ui::text_selection::selection_bounds;
@@ -342,14 +342,6 @@ fn selected_areas(
         origin.x,
         bounds.right(),
     )
-}
-
-impl IntoElement for ClampedText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for ClampedText {
