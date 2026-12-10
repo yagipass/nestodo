@@ -29,7 +29,7 @@ use nestodo_desktop::todos::{MAX_COMMENT_LENGTH, MAX_TITLE_LENGTH};
 use nestodo_desktop::undo::UndoHistory;
 use nestodo_desktop::wire::Todo;
 
-use crate::ui::avatar::{Avatar, decode_image};
+use crate::ui::avatar::decode_image;
 use crate::ui::backend::Backend;
 use crate::ui::icon_picker::{IconEvent, IconPicker};
 use crate::ui::icons::Icon;
@@ -40,8 +40,8 @@ use crate::ui::text_field::{
 use crate::ui::theme::{Theme, theme};
 use crate::ui::todo_icon::{Icons, todo_icon};
 use crate::ui::widgets::{
-    NAMED_TITLE_BAR_WIDTH, PAGE_WIDTH, Tooltip, bullet_mark, done_badge, icon, icon_button, kbd,
-    modal, shadow,
+    NAMED_TITLE_BAR_WIDTH, PAGE_WIDTH, Tooltip, bullet_mark, done_badge, icon, icon_button, modal,
+    shadow,
 };
 
 actions!(
@@ -175,7 +175,6 @@ pub struct OutlineView {
     asked_link_pictures: HashSet<String>,
     attachments_made: u64,
     viewing: Option<Arc<Image>>,
-    avatar: Option<Avatar>,
     moving: Option<Focus>,
     picker: Option<Entity<MovePicker>>,
     choosing_icon: Option<Focus>,
@@ -439,7 +438,6 @@ impl OutlineView {
             asked_link_pictures: HashSet::new(),
             attachments_made: 0,
             viewing: None,
-            avatar: None,
             moving: None,
             picker: None,
             choosing_icon: None,
@@ -689,9 +687,10 @@ impl OutlineView {
         cx.notify();
     }
 
-    pub fn set_avatar(&mut self, avatar: Option<Avatar>, cx: &mut Context<Self>) {
-        self.avatar = avatar;
-        cx.notify();
+    pub fn comments_open(&self) -> bool {
+        self.thread
+            .as_ref()
+            .is_some_and(|thread| self.outline.contains(&thread.key))
     }
 
     fn name_of(&self, key: &str) -> String {

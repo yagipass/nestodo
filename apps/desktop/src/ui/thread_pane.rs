@@ -12,11 +12,10 @@ use nestodo_desktop::profile::comment_jpeg;
 use nestodo_desktop::sync::Saved;
 use nestodo_desktop::thread::{
     Comment, CommentImage, Entry, EventKind, MAX_COMMENT_IMAGES, TimelineItem, Via, by_day,
-    done_label, image_count, may_have_link,
+    image_count, link_path, may_have_link, sole_link_of,
 };
 
 use super::*;
-use crate::ui::avatar::avatar_circle;
 use crate::ui::clamped_text::{ClampedText, TextHits};
 use crate::ui::icon_picker::{UNREADABLE, told};
 use crate::ui::markdown_view::markdown_view;
@@ -30,9 +29,10 @@ const MIN_OUTLINE_WIDTH: f32 = MIN_WINDOW_WIDTH;
 const RESIZER_WIDTH: f32 = 9.;
 const QUOTE_ROOM: usize = 300;
 const THUMBNAIL: f32 = 96.;
-const ATTACHMENT: f32 = 64.;
-const CARD_PICTURE_WIDTH: f32 = 96.;
-const CARD_PICTURE_HEIGHT: f32 = 64.;
+const ATTACHMENT: f32 = 56.;
+const CARD_PICTURE_WIDTH: f32 = 64.;
+const CARD_PICTURE_HEIGHT: f32 = 40.;
+const CARD_TILE: f32 = 32.;
 const UPLOAD_FAILED: &str = "Could not add the image.";
 
 pub(super) fn pane_width(wanted: f32, viewport: Pixels) -> Pixels {
@@ -284,32 +284,23 @@ fn rail(first: bool, last: bool, color: Hsla) -> Option<Div> {
     if first && last {
         return None;
     }
-    let rail = div().absolute().left(px(13.)).w(px(2.)).bg(color);
+    let rail = div().absolute().left(px(5.)).w(px(2.)).bg(color);
     Some(match (first, last) {
-        (true, _) => rail.top(px(17.)).bottom_0(),
-        (_, true) => rail.top_0().h(px(17.)),
+        (true, _) => rail.top(px(10.)).bottom_0(),
+        (_, true) => rail.top_0().h(px(10.)),
         _ => rail.top_0().bottom_0(),
     })
 }
 
-fn chip(text: &'static str, strong: bool, colors: &Theme) -> Div {
+fn dot(colors: &Theme) -> Div {
     div()
         .flex_none()
-        .px(px(8.))
-        .py(px(2.))
-        .rounded(px(6.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .bg(if strong {
-            colors.accent
-        } else {
-            colors.accent_soft
-        })
-        .text_color(if strong {
-            colors.on_accent
-        } else {
-            colors.accent
-        })
-        .child(text)
+        .size(px(12.))
+        .mt(px(4.))
+        .rounded_full()
+        .border_2()
+        .border_color(colors.node)
+        .bg(colors.bg)
 }
 
 impl OutlineView {
@@ -559,8 +550,8 @@ impl OutlineView {
                     if let Ok(preview) = found {
                         this.link_previews.insert(key, preview);
                         this.want_link_pictures(cx);
-                        cx.notify();
                     }
+                    cx.notify();
                 })
                 .ok();
             })
@@ -931,33 +922,17 @@ impl OutlineView {
         cx.notify();
     }
 
-    fn finish_todo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let composer = self.composer.read(cx);
-        if composer.is_composing() {
-            return;
-        }
-        let written = !composer.text().trim().is_empty();
-        let Some(thread) = self
+    fn check_todo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(key) = self
             .thread
             .as_ref()
-            .filter(|thread| self.outline.contains(&thread.key))
+            .map(|thread| thread.key.clone())
+            .filter(|key| self.outline.contains(key))
         else {
             return;
         };
-        let drafted = written || !thread.attachments.is_empty();
-        let uploading = thread
-            .attachments
-            .iter()
-            .any(|attachment| attachment.image.is_none());
-        if drafted && uploading {
-            return;
-        }
-        let key = thread.key.clone();
         let target = key.clone();
         self.confirm_done(&key, window, cx, move |this, window, cx| {
-            if drafted {
-                this.post_comment(cx);
-            }
             let before = this.focused(cx);
             let change = toggle_done(&this.outline, &target);
             this.apply(Some(change), None, before, window, cx);
@@ -1146,7 +1121,9 @@ impl OutlineView {
             .flex_wrap()
             .items_center()
             .gap_x(px(4.))
+            .ml(px(4.))
             .mb(px(4.))
+            .py(px(7.))
             .text_size(px(12.))
             .line_height(px(18.))
             .text_color(colors.muted)
@@ -1502,7 +1479,7 @@ impl OutlineView {
                 .rounded(px(10.))
                 .border_1()
                 .border_color(colors.border)
-                .bg(colors.accent_soft);
+                .bg(colors.accent_soft_on_bg);
             match self.pictures.get(&image.id).cloned() {
                 Some(picture) => tile
                     .w(px(picture.thumbnail_width()))
@@ -1535,36 +1512,68 @@ impl OutlineView {
     fn link_card(
         &self,
         comment: &Comment,
+        sole: Option<&str>,
         font: &Font,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let Some(Some(preview)) = self.link_previews.get(&(comment.id, comment.body.clone()))
-        else {
-            return None;
-        };
-        let target = link_target(&preview.url)?;
+        let key = (comment.id, comment.body.clone());
+        let found = self.link_previews.get(&key);
+        let preview = found.and_then(Option::as_ref);
+        let url = preview
+            .map(|preview| preview.url.clone())
+            .or_else(|| sole.map(str::to_owned))?;
+        let target = link_target(&url)?;
+        let loading = found.is_none() && self.asked_link_previews.contains(&key);
         let colors = theme(cx);
         let id = comment.id;
-        let picture = preview.image.as_ref().map(|url| {
-            let tile = div()
-                .debug_selector(move || format!("link-card-{id}-picture"))
-                .flex_none()
-                .w(px(CARD_PICTURE_WIDTH))
-                .h(px(CARD_PICTURE_HEIGHT))
-                .rounded(px(6.))
-                .bg(colors.accent_soft);
-            match self.link_pictures.get(url) {
-                Some(image) => tile.child(
-                    img(image.clone())
-                        .debug_selector(move || format!("link-card-{id}-image"))
-                        .size_full()
-                        .rounded(px(6.))
-                        .object_fit(ObjectFit::Cover),
-                ),
-                None => tile,
+        let host = link_label(&url);
+        let title = preview.and_then(|preview| preview.title.clone());
+        let detail = if loading || title.is_some() {
+            Some(host.clone())
+        } else {
+            link_path(&url).map(str::to_owned)
+        };
+        let picture = match preview.and_then(|preview| preview.image.as_ref()) {
+            Some(url) => {
+                let frame = div()
+                    .debug_selector(move || format!("link-card-{id}-picture"))
+                    .flex_none()
+                    .w(px(CARD_PICTURE_WIDTH))
+                    .h(px(CARD_PICTURE_HEIGHT))
+                    .rounded(px(6.))
+                    .bg(colors.accent_soft);
+                match self.link_pictures.get(url) {
+                    Some(image) => frame.child(
+                        img(image.clone())
+                            .debug_selector(move || format!("link-card-{id}-image"))
+                            .size_full()
+                            .rounded(px(6.))
+                            .object_fit(ObjectFit::Cover),
+                    ),
+                    None => frame,
+                }
             }
-        });
-        let title = preview.title.clone().map(|title| {
+            None => div()
+                .debug_selector(move || format!("link-card-{id}-tile"))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(CARD_TILE))
+                .rounded(px(8.))
+                .bg(colors.accent_soft)
+                .child(icon(Icon::Chain, 16., colors.accent)),
+        };
+        let heading = if loading {
+            div()
+                .debug_selector(move || format!("link-card-{id}-placeholder"))
+                .w(gpui::relative(0.6))
+                .h(px(10.))
+                .my(px(4.))
+                .rounded(px(5.))
+                .bg(colors.border)
+        } else {
+            let title = title.unwrap_or_else(|| host.clone());
             let runs = vec![TextRun {
                 len: title.len(),
                 font: Font {
@@ -1578,8 +1587,8 @@ impl OutlineView {
             }];
             div()
                 .debug_selector(move || format!("link-card-{id}-title"))
-                .text_size(px(13.))
-                .line_height(px(18.))
+                .text_size(px(14.))
+                .line_height(px(20.))
                 .child(ClampedText::new(
                     title.into(),
                     runs,
@@ -1587,7 +1596,7 @@ impl OutlineView {
                     colors.text,
                     TextHits::default(),
                 ))
-        });
+        };
         Some(
             div()
                 .id(SharedString::from(format!("link-card-{id}")))
@@ -1596,7 +1605,8 @@ impl OutlineView {
                 .items_center()
                 .gap(px(10.))
                 .mt(px(6.))
-                .p(px(6.))
+                .px(px(10.))
+                .py(px(8.))
                 .border_1()
                 .border_color(colors.border)
                 .rounded(px(10.))
@@ -1604,7 +1614,7 @@ impl OutlineView {
                 .text_color(colors.text)
                 .cursor_pointer()
                 .hover(move |style| style.bg(colors.hover))
-                .children(picture)
+                .child(picture)
                 .child(
                     div()
                         .flex_1()
@@ -1612,21 +1622,18 @@ impl OutlineView {
                         .flex()
                         .flex_col()
                         .gap(px(2.))
-                        .pt(px(2.))
-                        .pr(px(4.))
-                        .pb(px(2.))
-                        .pl(px(2.))
-                        .children(title)
-                        .child(
+                        .child(heading)
+                        .children(detail.map(|detail| {
                             div()
                                 .debug_selector(move || format!("link-card-{id}-host"))
                                 .truncate()
                                 .text_size(px(12.))
                                 .line_height(px(16.))
                                 .text_color(colors.muted)
-                                .child(link_label(&preview.url)),
-                        ),
+                                .child(detail)
+                        })),
                 )
+                .child(icon(Icon::Link, 16., colors.muted))
                 .on_click(move |_, _, cx| cx.open_url(&target))
                 .into_any_element(),
         )
@@ -1716,17 +1723,18 @@ impl OutlineView {
 
     fn render_event(kind: EventKind, time: &str, rail: Option<Div>, colors: &Theme) -> AnyElement {
         let (background, glyph, color) = match kind {
-            EventKind::Created => (colors.accent_soft, Icon::Add, colors.accent),
+            EventKind::Created => (colors.accent_soft_on_bg, Icon::Add, colors.accent),
             EventKind::Completed => (colors.accent, Icon::Tick, colors.on_accent),
-            EventKind::Reopened => (colors.surface, Icon::Reopen, colors.accent),
+            EventKind::Reopened => (colors.bg, Icon::Reopen, colors.accent),
         };
         div()
             .relative()
             .flex()
             .items_center()
             .gap(px(12.))
-            .min_h(px(34.))
-            .text_size(px(13.))
+            .pb(px(12.))
+            .text_size(px(12.5))
+            .line_height(px(20.))
             .text_color(colors.muted)
             .children(rail)
             .child(
@@ -1735,14 +1743,14 @@ impl OutlineView {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(px(22.))
-                    .mx(px(3.))
+                    .size(px(16.))
+                    .mx(px(-2.))
                     .rounded_full()
                     .bg(background)
                     .when(kind == EventKind::Reopened, |node| {
-                        node.border_2().border_color(colors.guide)
+                        node.border_1().border_color(colors.guide)
                     })
-                    .child(icon(glyph, 12., color)),
+                    .child(icon(glyph, 10., color)),
             )
             .child(
                 div()
@@ -1754,7 +1762,7 @@ impl OutlineView {
                             .text_color(colors.text)
                             .child(kind.label()),
                     )
-                    .child("at")
+                    .child("\u{b7}")
                     .child(time.to_string()),
             )
             .into_any_element()
@@ -1778,27 +1786,36 @@ impl OutlineView {
             .is_some_and(|thread| thread.editing == Some(id));
         let group: SharedString = format!("comment-{id}").into();
         let mcp = comment.via == Via::Mcp;
-        let avatar = if mcp {
+        let marker = if mcp {
             div()
-                .size(px(28.))
-                .flex_none()
                 .flex()
+                .flex_none()
                 .items_center()
                 .justify_center()
+                .size(px(20.))
+                .mx(px(-4.))
                 .rounded_full()
-                .bg(colors.surface)
+                .bg(colors.bg)
                 .border_1()
-                .border_color(colors.guide)
-                .child(icon(Icon::Bot, 16., colors.accent))
-                .into_any_element()
+                .border_color(colors.node)
+                .child(icon(Icon::Bot, 12., colors.accent))
         } else {
-            avatar_circle(self.avatar.as_ref(), 28., &colors)
+            dot(&colors)
         };
         let actions = (editable && !editing).then(|| {
             div()
+                .absolute()
+                .top(px(-6.))
+                .right(px(-4.))
                 .flex()
                 .gap(px(2.))
-                .ml_auto()
+                .p(px(2.))
+                .border_1()
+                .border_color(colors.border)
+                .rounded(px(10.))
+                .bg(colors.surface)
+                .shadow(shadow(&colors, false))
+                .occlude()
                 .opacity(0.)
                 .group_hover(group.clone(), |style| style.opacity(1.))
                 .child(
@@ -1811,6 +1828,7 @@ impl OutlineView {
                     )
                     .debug_selector(move || format!("edit-comment-{id}"))
                     .size(px(28.))
+                    .rounded(px(8.))
                     .tooltip(Tooltip::text("Edit"))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.start_edit(id, window, cx);
@@ -1826,6 +1844,7 @@ impl OutlineView {
                     )
                     .debug_selector(move || format!("delete-comment-{id}"))
                     .size(px(28.))
+                    .rounded(px(8.))
                     .tooltip(Tooltip::text("Delete"))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.delete_comment(id, window, cx);
@@ -1836,17 +1855,23 @@ impl OutlineView {
             .flex()
             .items_center()
             .gap(px(6.))
-            .min_h(px(28.))
+            .mb(px(2.))
             .text_size(px(12.))
+            .line_height(px(20.))
             .text_color(colors.muted)
             .when(mcp, |meta| {
                 meta.child(
-                    chip("via MCP", false, &colors).debug_selector(move || format!("via-mcp-{id}")),
+                    div()
+                        .debug_selector(move || format!("via-mcp-{id}"))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(colors.accent)
+                        .child("via MCP"),
                 )
+                .child("\u{b7}")
             })
             .child(time.to_string())
-            .when(comment.edited_at.is_some(), |meta| meta.child("(edited)"))
-            .children(actions);
+            .when(comment.edited_at.is_some(), |meta| meta.child("(edited)"));
+        let sole = sole_link_of(&comment.body);
         let body = if editing {
             let can_save =
                 !self.comment_field.read(cx).text().trim().is_empty() || !comment.images.is_empty();
@@ -1898,21 +1923,36 @@ impl OutlineView {
                         )),
                 )
                 .into_any_element()
+        } else if let Some(sole) = sole.as_deref() {
+            self.link_card(comment, Some(sole), font, cx)
+                .unwrap_or_else(|| div().into_any_element())
         } else if comment.body.trim().is_empty() {
             div().into_any_element()
         } else {
-            self.comment_text(
+            let text = self.comment_text(
                 &format!("comment-text-{id}"),
                 &comment.body,
                 font,
                 readable,
                 cx,
-            )
+            );
+            if mcp {
+                div()
+                    .mt(px(2.))
+                    .px(px(12.))
+                    .py(px(10.))
+                    .rounded(px(10.))
+                    .bg(colors.hover_on_bg)
+                    .child(text)
+                    .into_any_element()
+            } else {
+                text
+            }
         };
-        let card = if editing {
+        let card = if editing || sole.is_some() {
             None
         } else {
-            self.link_card(comment, font, cx)
+            self.link_card(comment, None, font, cx)
         };
         let pictures = self.picture_row(&format!("comment-{id}"), &comment.images, cx);
         div()
@@ -1921,20 +1961,21 @@ impl OutlineView {
             .relative()
             .flex()
             .gap(px(12.))
+            .pb(px(12.))
             .children(rail)
-            .child(div().mt(px(4.)).child(avatar))
+            .child(marker)
             .child(
                 div()
+                    .relative()
                     .flex_1()
                     .min_w_0()
-                    .pt(px(4.))
-                    .pb(px(14.))
                     .flex()
                     .flex_col()
                     .child(meta)
                     .child(body)
                     .children(card)
-                    .children(pictures),
+                    .children(pictures)
+                    .children(actions),
             )
             .into_any_element()
     }
@@ -1957,27 +1998,21 @@ impl OutlineView {
             .relative()
             .flex()
             .gap(px(12.))
+            .pb(px(12.))
             .opacity(0.6)
             .children(rail)
-            .child(
-                div()
-                    .mt(px(4.))
-                    .child(avatar_circle(self.avatar.as_ref(), 28., &colors)),
-            )
+            .child(dot(&colors))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .pt(px(4.))
-                    .pb(px(14.))
                     .flex()
                     .flex_col()
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .min_h(px(28.))
+                            .mb(px(2.))
                             .text_size(px(12.))
+                            .line_height(px(20.))
                             .text_color(colors.muted)
                             .child("Sending\u{2026}"),
                     )
@@ -2014,21 +2049,42 @@ impl OutlineView {
         } else {
             item.title.clone()
         };
-        let count = match item.comments {
-            0 => "No comments yet".to_owned(),
-            1 => "1 comment".to_owned(),
-            n => format!("{n} comments"),
-        };
+        let done = item.done;
         let written = entries.iter().any(Entry::is_written);
 
+        let check = div()
+            .id("thread-check")
+            .debug_selector(|| "thread-check".into())
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(28.))
+            .rounded(px(8.))
+            .tooltip(Tooltip::text(if done { "Reopen" } else { "Mark done" }))
+            .on_mouse_down(MouseButton::Left, |_, window, _| {
+                window.prevent_default();
+            })
+            .when(editable, |button| {
+                button
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(colors.hover_strong_on_bg))
+                    .on_click(cx.listener(|this, _, window, cx| this.check_todo(window, cx)))
+            })
+            .when(!editable, |button| button.opacity(0.4))
+            .child(if done {
+                icon(Icon::Completed, 18., colors.accent)
+            } else {
+                icon(Icon::Done, 18., colors.muted)
+            });
         let header = div()
             .flex()
             .items_start()
             .gap(px(8.))
-            .pt(px(18.))
-            .pr(px(14.))
+            .pt(px(10.))
+            .pr(px(10.))
             .pb(px(14.))
-            .pl(px(20.))
+            .pl(px(16.))
             .border_b_1()
             .border_color(colors.border)
             .child(
@@ -2041,32 +2097,24 @@ impl OutlineView {
                         heading.child(self.crumbs(&path, &colors))
                     })
                     .child(
-                        div()
-                            .debug_selector(|| "thread-title".into())
-                            .text_size(px(17.))
-                            .line_height(px(24.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(title),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .mt(px(8.))
-                            .text_size(px(12.))
-                            .text_color(colors.muted)
-                            .child(if item.done {
-                                chip("Completed", true, &colors)
-                            } else {
-                                chip("Open", false, &colors)
-                            })
-                            .child(count),
+                        div().flex().items_start().gap(px(8.)).child(check).child(
+                            div()
+                                .debug_selector(|| "thread-title".into())
+                                .flex_1()
+                                .min_w_0()
+                                .pt(px(2.))
+                                .text_size(px(17.))
+                                .line_height(px(24.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .when(done, |title| title.text_color(colors.muted).line_through())
+                                .child(title),
+                        ),
                     ),
             )
             .child(
-                icon_button("close-comments", Icon::Close, 18., colors.hover, cx)
+                icon_button("close-comments", Icon::Close, 18., colors.hover_on_bg, cx)
                     .debug_selector(|| "close-comments".into())
+                    .rounded(px(8.))
                     .tooltip(Tooltip::text("Close (Esc)"))
                     .on_click(cx.listener(|this, _, window, cx| this.close_comments(window, cx))),
             );
@@ -2080,7 +2128,7 @@ impl OutlineView {
                     .flex_wrap()
                     .items_center()
                     .gap(px(8.))
-                    .ml(px(40.))
+                    .ml(px(24.))
                     .mt(px(10.))
                     .text_size(px(13.))
                     .text_color(colors.muted)
@@ -2093,25 +2141,20 @@ impl OutlineView {
                     .into_any_element(),
             );
         }
-        for day in by_day(&entries, Utc::now(), &Local) {
+        for (shown_days, day) in by_day(&entries, Utc::now(), &Local).into_iter().enumerate() {
             let mut shown: Vec<AnyElement> = vec![
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .mt(px(16.))
+                    .mt(px(if shown_days == 0 { 16. } else { 8. }))
                     .mb(px(8.))
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.muted)
-                    .child(div().flex_1().h(px(1.)).bg(colors.border))
                     .child(day.label)
-                    .child(div().flex_1().h(px(1.)).bg(colors.border))
                     .into_any_element(),
             ];
             let last = day.entries.len().saturating_sub(1);
             for (index, (entry, time)) in day.entries.iter().enumerate() {
-                let rail = rail(index == 0, index == last, colors.accent_soft);
+                let rail = rail(index == 0, index == last, colors.accent_soft_on_bg);
                 shown.push(match entry {
                     Entry::Logged(TimelineItem::Event { kind, .. }) => {
                         Self::render_event(*kind, time, rail, &colors)
@@ -2134,7 +2177,7 @@ impl OutlineView {
         if loaded && !written {
             log.push(
                 div()
-                    .ml(px(40.))
+                    .ml(px(24.))
                     .mt(px(10.))
                     .text_size(px(13.))
                     .text_color(colors.muted)
@@ -2157,7 +2200,6 @@ impl OutlineView {
             .any(|attachment| attachment.image.is_none());
         let drafted = !attachments.is_empty() || !self.composer.read(cx).text().trim().is_empty();
         let can_post = editable && !uploading && drafted;
-        let can_finish = if drafted { can_post } else { editable };
         let can_add = editable && attachments.len() < MAX_COMMENT_IMAGES;
         let composer = self.composer.clone();
         let accent = colors.accent;
@@ -2166,26 +2208,21 @@ impl OutlineView {
             .debug_selector(|| "compose".into())
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(px(8.))
             .px(px(16.))
             .pt(px(12.))
             .pb(px(16.))
-            .border_t_1()
-            .border_color(colors.border)
             .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(accent.opacity(0.08)))
             .on_drag_move(
                 cx.listener(|this, event: &DragMoveEvent<ExternalPaths>, _, cx| {
                     this.follow_drop(event, cx);
                 }),
             )
-            .when(!attachments.is_empty(), |compose| {
-                compose.child(Self::attachment_strip(&attachments, cx))
-            })
             .child(
                 div()
-                    .debug_selector(|| "composer".into())
-                    .px(px(12.))
-                    .py(px(10.))
+                    .debug_selector(|| "compose-box".into())
+                    .flex()
+                    .flex_col()
                     .border_1()
                     .border_color(if composer_focused {
                         colors.accent
@@ -2194,53 +2231,43 @@ impl OutlineView {
                     })
                     .rounded(px(12.))
                     .bg(colors.surface)
-                    .min_h(px(66.))
-                    .text_size(px(14.5))
-                    .line_height(px(22.))
-                    .text_color(colors.text)
-                    .cursor_text()
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        window.focus(&composer.focus_handle(cx), cx);
-                        window.prevent_default();
+                    .when(!attachments.is_empty(), |compose| {
+                        compose.child(
+                            div()
+                                .px(px(10.))
+                                .pt(px(10.))
+                                .child(Self::attachment_strip(&attachments, cx)),
+                        )
                     })
-                    .child(self.composer.clone()),
-            )
-            .when_some(problem, |compose, problem| {
-                compose.child(
-                    div()
-                        .debug_selector(|| "compose-problem".into())
-                        .text_size(px(13.))
-                        .text_color(colors.danger)
-                        .child(problem),
-                )
-            })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.))
                     .child(
                         div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap(px(4.))
-                            .text_size(px(12.))
-                            .text_color(colors.muted)
-                            .child(kbd("Enter", cx))
-                            .child("to post,")
-                            .child(kbd("Esc", cx))
-                            .child("back to the item"),
+                            .debug_selector(|| "composer".into())
+                            .px(px(12.))
+                            .pt(px(10.))
+                            .pb(px(4.))
+                            .min_h(px(58.))
+                            .text_size(px(14.5))
+                            .line_height(px(22.))
+                            .text_color(colors.text)
+                            .cursor_text()
+                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                window.focus(&composer.focus_handle(cx), cx);
+                                window.prevent_default();
+                            })
+                            .child(self.composer.clone()),
                     )
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(4.))
+                            .gap(px(6.))
+                            .px(px(6.))
+                            .pt(px(4.))
+                            .pb(px(6.))
                             .child(
                                 icon_button("add-pictures", Icon::Image, 18., colors.hover, cx)
                                     .debug_selector(|| "add-pictures".into())
+                                    .rounded(px(8.))
                                     .tooltip(Tooltip::text("Add images"))
                                     .on_mouse_down(MouseButton::Left, |_, window, _| {
                                         window.prevent_default();
@@ -2252,34 +2279,28 @@ impl OutlineView {
                                         }))
                                     }),
                             )
+                            .child(div().flex_1())
                             .child(
-                                text_button(
-                                    "finish-todo",
-                                    done_label(item.done, drafted),
-                                    false,
-                                    can_finish,
-                                    &colors,
-                                )
-                                .debug_selector(|| "finish-todo".into())
-                                .on_mouse_down(MouseButton::Left, |_, window, _| {
-                                    window.prevent_default();
-                                })
-                                .when(can_finish, |button| {
-                                    button.on_click(cx.listener(|this, _, window, cx| {
-                                        this.finish_todo(window, cx);
-                                    }))
-                                }),
-                            )
-                            .child(pill("post-comment", "Post", can_post, &colors).when(
-                                can_post,
-                                |pill| {
-                                    pill.on_click(
-                                        cx.listener(|this, _, _, cx| this.post_comment(cx)),
-                                    )
-                                },
-                            )),
+                                pill("post-comment", "Post", can_post, &colors)
+                                    .rounded(px(8.))
+                                    .tooltip(Tooltip::text("Post (Enter)"))
+                                    .when(can_post, |pill| {
+                                        pill.on_click(
+                                            cx.listener(|this, _, _, cx| this.post_comment(cx)),
+                                        )
+                                    }),
+                            ),
                     ),
-            );
+            )
+            .when_some(problem, |compose, problem| {
+                compose.child(
+                    div()
+                        .debug_selector(|| "compose-problem".into())
+                        .text_size(px(13.))
+                        .text_color(colors.danger)
+                        .child(problem),
+                )
+            });
 
         let width = pane_width(self.comments_width, window.viewport_size().width);
         let resizing = self.pane_drag.is_some();
@@ -2319,7 +2340,7 @@ impl OutlineView {
                 .h_full()
                 .border_l_1()
                 .border_color(colors.border)
-                .bg(colors.surface)
+                .bg(colors.bg)
                 .on_action(cx.listener(Self::on_post_comment))
                 .on_action(cx.listener(Self::on_back_to_item))
                 .on_action(cx.listener(Self::on_save_comment))
