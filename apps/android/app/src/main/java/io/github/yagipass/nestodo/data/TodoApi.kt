@@ -3,11 +3,13 @@ package io.github.yagipass.nestodo.data
 import io.github.yagipass.nestodo.access.HttpResult
 import io.github.yagipass.nestodo.access.fetch
 import io.github.yagipass.nestodo.domain.Analytics
+import io.github.yagipass.nestodo.domain.CommentHit
 import io.github.yagipass.nestodo.domain.CommentImage
 import io.github.yagipass.nestodo.domain.Day
 import io.github.yagipass.nestodo.domain.ImageIcon
 import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.Profile
+import io.github.yagipass.nestodo.domain.Recent
 import io.github.yagipass.nestodo.domain.TimelineItem
 import io.github.yagipass.nestodo.domain.Todo
 import io.github.yagipass.nestodo.domain.WebhookEdit
@@ -90,6 +92,10 @@ interface TodoRepository {
 
     suspend fun stats(timeZone: String): List<Day>
 
+    suspend fun recent(): List<Recent>
+
+    suspend fun searchComments(query: String): List<CommentHit>
+
     suspend fun webhooks(): Webhooks
 
     suspend fun saveWebhook(edit: WebhookEdit): Webhooks
@@ -131,6 +137,10 @@ class TodoApi(
     @Serializable private data class One(val todo: Todo)
 
     @Serializable private data class Stats(val days: List<Day>)
+
+    @Serializable private data class Activity(val items: List<Recent>)
+
+    @Serializable private data class Hits(val todos: List<CommentHit>)
 
     @Serializable private data class Timeline(val items: List<TimelineItem>)
 
@@ -249,6 +259,13 @@ class TodoApi(
     override suspend fun stats(timeZone: String): List<Day> {
         val url = url(STATS).newBuilder().addQueryParameter("tz", timeZone).build()
         return parse<Stats>(call("GET", url)).days
+    }
+
+    override suspend fun recent(): List<Recent> = parse<Activity>(call("GET", url(RECENT))).items
+
+    override suspend fun searchComments(query: String): List<CommentHit> {
+        val url = url(SEARCH).newBuilder().addQueryParameter("q", query).build()
+        return parse<Hits>(call("GET", url)).todos
     }
 
     override suspend fun webhooks(): Webhooks = parse(call("GET", url(WEBHOOK)))
@@ -402,6 +419,8 @@ class TodoApi(
         const val COMMENTS = "/api/v1/comments"
         const val COMMENT_IMAGES = "/api/v1/comment-images"
         const val STATS = "/api/v1/stats"
+        const val RECENT = "/api/v1/recent"
+        const val SEARCH = "/api/v1/search"
         const val WEBHOOK = "/api/v1/webhook"
         const val ANALYTICS = "/api/v1/analytics"
         const val PROFILE = "/api/v1/profile"

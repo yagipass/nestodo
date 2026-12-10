@@ -1,5 +1,6 @@
 package io.github.yagipass.nestodo.ui
 
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.unit.dp
 import io.github.yagipass.nestodo.CommentsState
 import io.github.yagipass.nestodo.domain.Pending
@@ -25,6 +26,12 @@ class CommentSheetTest {
             }
         }
 
+    private fun trail(
+        path: List<Crumb>,
+        draws: (String) -> Boolean = { true },
+        onPick: (Long) -> Unit = {},
+    ) = crumbText(path, draws, styles = null, onPick)
+
     private fun posts(
         shift: Boolean = false,
         ctrl: Boolean = false,
@@ -35,9 +42,12 @@ class CommentSheetTest {
     @Test
     fun `each parent's icon leads its name in the trail above the comments, so the parents are known at a glance as in the outline`() {
         val text =
-            crumbText(
-                listOf(Crumb("Home", "🏠"), Crumb("Pets", "image:img1"), Crumb("Mike", null)),
-                draws = { true },
+            trail(
+                listOf(
+                    Crumb(1, "Home", "🏠"),
+                    Crumb(2, "Pets", "image:img1"),
+                    Crumb(3, "Mike", null),
+                )
             )
 
         assertEquals("\uFFFC\u202FHome › \uFFFC\u202FPets › Mike", text.text)
@@ -49,9 +59,27 @@ class CommentSheetTest {
 
     @Test
     fun `a parent whose image is not shown yet keeps just its name in the trail, with no gap left where the icon would be`() {
-        val text = crumbText(listOf(Crumb("Pets", "image:gone"), Crumb("Mike", null))) { false }
+        val text =
+            trail(listOf(Crumb(2, "Pets", "image:gone"), Crumb(3, "Mike", null)), draws = { false })
 
         assertEquals("Pets › Mike", text.text)
+    }
+
+    @Test
+    fun `each parent in the trail, its icon included, jumps to that parent, while the separators do not, so a tap lands on the todo it touches`() {
+        val picked = mutableListOf<Long>()
+        val text =
+            trail(listOf(Crumb(1, "Home", "🏠"), Crumb(3, "Mike", null)), onPick = { picked += it })
+
+        val links = text.getLinkAnnotations(0, text.length)
+        assertEquals(
+            listOf("\uFFFC\u202FHome", "Mike"),
+            links.map { text.text.substring(it.start, it.end) },
+        )
+        links.forEach {
+            (it.item as LinkAnnotation.Clickable).linkInteractionListener!!.onClick(it.item)
+        }
+        assertEquals(listOf(1L, 3L), picked)
     }
 
     @Test

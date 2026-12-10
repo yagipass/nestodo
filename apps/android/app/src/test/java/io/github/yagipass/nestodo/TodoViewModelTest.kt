@@ -7,9 +7,12 @@ import io.github.yagipass.nestodo.data.Screen
 import io.github.yagipass.nestodo.domain.Appearance
 import io.github.yagipass.nestodo.domain.Attachment
 import io.github.yagipass.nestodo.domain.Caret
+import io.github.yagipass.nestodo.domain.CommentHit
+import io.github.yagipass.nestodo.domain.Found
 import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.Pending
 import io.github.yagipass.nestodo.domain.Profile
+import io.github.yagipass.nestodo.domain.Recent
 import io.github.yagipass.nestodo.domain.TimelineItem
 import io.github.yagipass.nestodo.domain.Todo
 import io.github.yagipass.nestodo.domain.Webhook
@@ -3702,5 +3705,216 @@ class TodoViewModelTest {
 
         backend.logoutGate!!.complete(Unit)
         assertEquals("other.example.com", cache.server)
+    }
+
+    private fun recentWork(id: Long, minutesAgo: Long = 5) =
+        Recent(id, Recent.Kind.Commented, now.minusSeconds(minutesAgo * 60))
+
+    @Test
+    fun `jumping to a todo inside a collapsed parent expands it with the same request as expanding by hand, and one Undo folds it back`() {
+        repository.todos = listOf(groceries.copy(collapsed = true), milk, eggs, dentist)
+        val viewModel = viewModel()
+        viewModel.openJump()
+
+        viewModel.jumpTo(3)
+
+        assertEquals(original, viewModel.outline())
+        assertEquals(
+            listOf("GET recent", "PATCH 1 collapsed false", "GET 3 timeline"),
+            repository.calls,
+        )
+
+        viewModel.undo()
+
+        assertEquals(listOf("Groceries", "Dentist"), viewModel.outline())
+        assertEquals("PATCH 1 collapsed true", repository.calls.last())
+    }
+
+    @Test
+    fun `jumping to a completed todo while completed todos are hidden shows them as Show completed does, so the todo can be seen`() {
+        repository.todos = listOf(groceries, milk, eggs.copy(completedAt = "2026-10-26"), dentist)
+        val viewModel = viewModel()
+        viewModel.toggleShowCompleted()
+        assertEquals(listOf("Groceries", "  Milk", "Dentist"), viewModel.outline())
+        viewModel.openJump()
+
+        viewModel.jumpTo(3)
+
+        assertTrue(viewModel.state.value.showCompleted)
+        assertTrue(settings.showCompleted)
+        assertEquals(original, viewModel.outline())
+    }
+
+    @Test
+    fun `jumping to an open todo leaves hidden completed todos hidden, since nothing needs showing`() {
+        repository.todos = listOf(groceries, milk, eggs.copy(completedAt = "2026-10-26"), dentist)
+        val viewModel = viewModel()
+        viewModel.toggleShowCompleted()
+        viewModel.openJump()
+
+        viewModel.jumpTo(2)
+
+        assertFalse(viewModel.state.value.showCompleted)
+    }
+
+    @Test
+    fun `a jump closes the search, opens the todo's comments and reveals its row without putting the cursor in it, so no keyboard covers the comments`() {
+        val viewModel = viewModel()
+        viewModel.openJump()
+
+        viewModel.jumpTo(3)
+
+        val state = viewModel.state.value
+        assertNull(state.jumping)
+        assertEquals(3L, state.comments?.key)
+        assertEquals(3L, state.reveal?.key)
+        assertNull(state.editing)
+        assertNull(state.caret)
+    }
+
+    @Test
+    fun `a jump from the trail above the comments switches them to that parent and reveals it`() {
+        val viewModel = viewModel()
+        viewModel.openComments(2)
+
+        viewModel.jumpTo(1)
+
+        assertEquals(1L, viewModel.comments().key)
+        assertEquals(1L, viewModel.state.value.reveal?.key)
+    }
+
+    @Test
+    fun `a revealed row is shown once, so coming back to the outline later does not scroll to it again`() {
+        val viewModel = viewModel()
+        viewModel.openJump()
+        viewModel.jumpTo(3)
+        val reveal = viewModel.state.value.reveal!!
+
+        viewModel.revealShown(reveal)
+
+        assertNull(viewModel.state.value.reveal)
+    }
+
+    @Test
+    fun `recent work is fetched every time the search opens, showing the last list at once while the new one loads`() {
+        repository.recent = listOf(recentWork(2))
+        val viewModel = viewModel()
+        viewModel.openJump()
+        assertEquals(listOf(2L), viewModel.state.value.jumping?.recent?.map { it.id })
+        viewModel.closeJump()
+        repository.recent = listOf(recentWork(3), recentWork(2, minutesAgo = 9))
+        repository.gate = CompletableDeferred()
+
+        viewModel.openJump()
+        assertEquals(listOf(2L), viewModel.state.value.jumping?.recent?.map { it.id })
+
+        repository.gate!!.complete(Unit)
+        assertEquals(listOf(3L, 2L), viewModel.state.value.jumping?.recent?.map { it.id })
+        assertEquals(listOf("GET recent", "GET recent"), repository.calls)
+    }
+
+    @Test
+    fun `recent work that fails to load is reported in the search, which still searches comments`() {
+        repository.recentFailure = IOException()
+        repository.commentHits["eggs"] = listOf(CommentHit(3, "Free range eggs"))
+        val viewModel = viewModel()
+        viewModel.openJump()
+
+        viewModel.searchComments("eggs")
+        dispatcher.scheduler.advanceTimeBy(251)
+
+        val jumping = viewModel.state.value.jumping!!
+        assertTrue(jumping.recentFailed)
+        assertEquals(Found("eggs", listOf(CommentHit(3, "Free range eggs"))), jumping.found)
+        assertNull(viewModel.state.value.notice)
+    }
+
+    @Test
+    fun `recent work on a todo added on this phone points at its row, though the server knows it by a new id`() {
+        val viewModel = viewModel()
+        viewModel.enter(4, 7)
+        val key = viewModel.caretKey()
+        repository.recent = listOf(Recent(100, Recent.Kind.Created, now))
+
+        viewModel.openJump()
+
+        assertEquals(listOf(key), viewModel.state.value.jumping?.recent?.map { it.id })
+    }
+
+    @Test
+    fun `comments are searched once typing pauses, so the server is asked once for what was typed`() {
+        repository.commentHits["milk"] = listOf(CommentHit(2, "Oat milk this time"))
+        val viewModel = viewModel()
+        viewModel.openJump()
+        repository.calls.clear()
+
+        viewModel.searchComments("m")
+        viewModel.searchComments("mi")
+        viewModel.searchComments(" milk ")
+        dispatcher.scheduler.advanceTimeBy(249)
+        assertEquals(emptyList<String>(), repository.calls)
+
+        dispatcher.scheduler.advanceTimeBy(2)
+        assertEquals(listOf("GET comments matching \"milk\""), repository.calls)
+        assertEquals(
+            Found("milk", listOf(CommentHit(2, "Oat milk this time"))),
+            viewModel.state.value.jumping?.found,
+        )
+    }
+
+    @Test
+    fun `an answer for an earlier query is dropped, so the comments shown always match what is typed now`() {
+        repository.commentHits["milk"] = listOf(CommentHit(2, "Oat milk this time"))
+        repository.commentHits["milk tea"] = listOf(CommentHit(4, "milk tea after"))
+        val viewModel = viewModel()
+        viewModel.openJump()
+        repository.gate = CompletableDeferred()
+        viewModel.searchComments("milk")
+        dispatcher.scheduler.advanceTimeBy(251)
+        viewModel.searchComments("milk tea")
+
+        repository.gate!!.complete(Unit)
+        assertNull(viewModel.state.value.jumping?.found)
+
+        dispatcher.scheduler.advanceTimeBy(251)
+        assertEquals(
+            Found("milk tea", listOf(CommentHit(4, "milk tea after"))),
+            viewModel.state.value.jumping?.found,
+        )
+    }
+
+    @Test
+    fun `a query typed over while an earlier search is still out is never sent, so fast typing does not queue up searches`() {
+        val viewModel = viewModel()
+        viewModel.openJump()
+        repository.calls.clear()
+        repository.gate = CompletableDeferred()
+        viewModel.searchComments("milk")
+        dispatcher.scheduler.advanceTimeBy(251)
+        viewModel.searchComments("milk t")
+        dispatcher.scheduler.advanceTimeBy(251)
+        viewModel.searchComments("milk tea")
+        dispatcher.scheduler.advanceTimeBy(251)
+
+        repository.gate!!.complete(Unit)
+
+        assertEquals(
+            listOf("GET comments matching \"milk\"", "GET comments matching \"milk tea\""),
+            repository.calls,
+        )
+    }
+
+    @Test
+    fun `a search typed and cleared before the pause asks the server nothing`() {
+        val viewModel = viewModel()
+        viewModel.openJump()
+        repository.calls.clear()
+
+        viewModel.searchComments("milk")
+        viewModel.searchComments("")
+        dispatcher.scheduler.advanceTimeBy(1_000)
+
+        assertEquals(emptyList<String>(), repository.calls)
+        assertNull(viewModel.state.value.jumping?.found)
     }
 }

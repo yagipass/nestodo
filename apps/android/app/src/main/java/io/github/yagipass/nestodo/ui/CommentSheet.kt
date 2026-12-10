@@ -48,16 +48,19 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,14 +91,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -171,12 +177,17 @@ internal fun logLines(comments: CommentsState, now: Instant, zone: ZoneId): List
         if (comments.failed) add(LogLine.Unloaded)
     }
 
-internal data class Crumb(val title: String, val icon: String?)
+internal data class Crumb(val key: Long, val title: String, val icon: String?)
 
-internal fun crumbText(path: List<Crumb>, draws: (String) -> Boolean): AnnotatedString =
-    buildAnnotatedString {
-        path.forEachIndexed { index, crumb ->
-            if (index > 0) append(" › ")
+internal fun crumbText(
+    path: List<Crumb>,
+    draws: (String) -> Boolean,
+    styles: TextLinkStyles?,
+    onPick: (Long) -> Unit,
+): AnnotatedString = buildAnnotatedString {
+    path.forEachIndexed { index, crumb ->
+        if (index > 0) append(" › ")
+        withLink(LinkAnnotation.Clickable("crumb:${crumb.key}", styles) { onPick(crumb.key) }) {
             crumb.icon?.takeIf(draws)?.let {
                 appendInlineContent(it, "\uFFFC")
                 append("\u202F")
@@ -184,6 +195,7 @@ internal fun crumbText(path: List<Crumb>, draws: (String) -> Boolean): Annotated
             append(crumb.title)
         }
     }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,60 +212,67 @@ internal fun CommentSheet(
     val scope = rememberCoroutineScope()
     val expand: () -> Unit = { scope.launch { sheetState.expand() } }
     val path =
-        generateSequence(node.parent) { state.outline[it]?.parent }
+        state.outline
+            .ancestors(comments.key)
             .mapNotNull { state.outline[it] }
-            .map { Crumb(it.title.ifEmpty { "Untitled" }, it.icon) }
-            .toList()
-            .asReversed()
-
-    var viewing by remember { mutableStateOf<ByteArray?>(null) }
-    val draft = remember { TextFieldState() }
-    val log =
-        LogView(
-            state.pictures,
-            state.previews,
-            comments.cardless,
-            viewModel,
-            onOpenLink,
-            expand,
-        ) {
-            viewing = it
-        }
+            .map { Crumb(it.key, it.title.ifEmpty { "Untitled" }, it.icon) }
+    var shown by remember { mutableStateOf(comments.key) }
+    LaunchedEffect(comments.key) {
+        if (comments.key == shown) return@LaunchedEffect
+        shown = comments.key
+        if (sheetState.currentValue == SheetValue.Expanded) sheetState.partialExpand()
+    }
 
     ModalBottomSheet(
         onDismissRequest = viewModel::closeComments,
         sheetState = sheetState,
         containerColor = colors.background,
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight().inView(sheetState).imePadding()) {
-            Header(
-                path,
-                images,
-                node.title,
-                node.completed,
-                enabled = state.loaded,
-                onCheck = viewModel::finishTodo,
-            ) {
-                scope
-                    .launch { sheetState.hide() }
-                    .invokeOnCompletion {
-                        if (!sheetState.isVisible) viewModel.closeComments()
-                    }
+        key(comments.key) {
+            var viewing by remember { mutableStateOf<ByteArray?>(null) }
+            val draft = remember { TextFieldState() }
+            val log =
+                LogView(
+                    state.pictures,
+                    state.previews,
+                    comments.cardless,
+                    viewModel,
+                    onOpenLink,
+                    expand,
+                ) {
+                    viewing = it
+                }
+            Column(Modifier.fillMaxWidth().fillMaxHeight().inView(sheetState).imePadding()) {
+                Header(
+                    path,
+                    images,
+                    node.title,
+                    node.completed,
+                    enabled = state.loaded,
+                    onCheck = viewModel::finishTodo,
+                    onCrumb = viewModel::jumpTo,
+                ) {
+                    scope
+                        .launch { sheetState.hide() }
+                        .invokeOnCompletion {
+                            if (!sheetState.isVisible) viewModel.closeComments()
+                        }
+                }
+                HorizontalDivider(color = colors.outlineVariant)
+                Log(comments, log, Modifier.weight(1f))
+                Composer(comments, draft, viewModel, expand)
             }
-            HorizontalDivider(color = colors.outlineVariant)
-            Log(comments, log, Modifier.weight(1f))
-            Composer(comments, draft, viewModel, expand)
+            comments.deleting?.let { DeleteCommentDialog(it, viewModel) }
+            if (comments.finishing) {
+                CompleteDialog(
+                    state.outline,
+                    comments.key,
+                    onConfirm = viewModel::confirmFinish,
+                    onDismiss = viewModel::cancelFinish,
+                )
+            }
+            viewing?.let { PictureDialog(it) { viewing = null } }
         }
-        comments.deleting?.let { DeleteCommentDialog(it, viewModel) }
-        if (comments.finishing) {
-            CompleteDialog(
-                state.outline,
-                comments.key,
-                onConfirm = viewModel::confirmFinish,
-                onDismiss = viewModel::cancelFinish,
-            )
-        }
-        viewing?.let { PictureDialog(it) { viewing = null } }
     }
 }
 
@@ -266,9 +285,21 @@ private fun Modifier.inView(sheet: SheetState): Modifier = layout { measurable, 
 }
 
 @Composable
-private fun Crumbs(path: List<Crumb>, images: IconImages, modifier: Modifier) {
+private fun Crumbs(
+    path: List<Crumb>,
+    images: IconImages,
+    onPick: (Long) -> Unit,
+    modifier: Modifier,
+) {
     val style = MaterialTheme.typography.bodySmall
-    val text = remember(path, images) { crumbText(path, images::draws) }
+    val touched = SpanStyle(background = MaterialTheme.colorScheme.secondaryContainer)
+    val styles =
+        remember(touched) {
+            TextLinkStyles(focusedStyle = touched, hoveredStyle = touched, pressedStyle = touched)
+        }
+    val pick by rememberUpdatedState(onPick)
+    val text =
+        remember(path, images, styles) { crumbText(path, images::draws, styles) { pick(it) } }
     val side = with(LocalDensity.current) { (style.fontSize * 1.3f).toDp() }
     val icons =
         path
@@ -300,6 +331,7 @@ private fun Header(
     done: Boolean,
     enabled: Boolean,
     onCheck: () -> Unit,
+    onCrumb: (Long) -> Unit,
     onClose: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -308,7 +340,12 @@ private fun Header(
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, bottom = 4.dp)) {
         Column(Modifier.weight(1f)) {
             if (path.isNotEmpty()) {
-                Crumbs(path, images, Modifier.padding(start = 15.dp, top = 4.dp, bottom = 2.dp))
+                Crumbs(
+                    path,
+                    images,
+                    onPick = onCrumb,
+                    modifier = Modifier.padding(start = 15.dp, top = 4.dp, bottom = 2.dp),
+                )
             }
             Row {
                 DoneToggle(done, enabled, onCheck)
