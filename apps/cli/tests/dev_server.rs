@@ -132,8 +132,7 @@ fn blank_titles_are_refused_here_and_long_ones_by_the_server() {
 
 #[test]
 #[ignore = "needs a running `vp dev` server, so run with NESTODO_E2E_BASE_URL=... cargo test -- --ignored"]
-fn recent_puts_the_last_thing_done_to_each_todo_first_and_says_where_it_sits_against_the_real_server()
- {
+fn recent_lists_the_last_thing_done_first_and_where_each_todo_sits_on_the_real_server() {
     let title = format!("cli recent e2e {}", std::process::id());
     let root = id_of(&ok(&["add", &title]));
     let a = id_of(&ok(&["add", "a", "-p", &root]));
