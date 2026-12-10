@@ -47,6 +47,12 @@ internal object NestodoIcons {
     val Completed = line("Completed", rect(3.5f, 3.5f, 17f, 17f, 5f) + "M8.5 12.5l2.5 2.5 4.5-5")
     val Filter = line("Filter", circle(10.5f, 10.5f, 6.5f) + "M15.5 15.5 20 20")
     val Link = line("Link", "M8 16 16 8M10 8h6v6", width = 2.6f)
+    val Chain =
+        line(
+            "Chain",
+            "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" +
+                "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+        )
     val Outdent =
         line(
             "Outdent",
@@ -109,6 +115,7 @@ internal object NestodoIcons {
             dots = circle(7.5f, 7.5f, 0.5f) + circle(12f, 7.5f, 0.5f) + circle(16.5f, 7.5f, 0.5f),
         )
     val Tick = line("Tick", "M5 12l5 5 9-10", width = 3.6f)
+    val Plus = line("Plus", "M12 5.5v13M5.5 12h13", width = 3.5f)
     val Selected = line("Selected", "M5 12l5 5 9-10", width = 2.4f)
 
     private fun rect(x: Float, y: Float, w: Float, h: Float, r: Float) =

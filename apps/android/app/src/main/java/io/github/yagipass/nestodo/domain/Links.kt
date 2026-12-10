@@ -67,6 +67,19 @@ fun findLinks(text: String): List<Link> {
     return links
 }
 
+fun soleLinkOf(body: String): String? {
+    val text = body.trim()
+    val link = findLinks(text).singleOrNull() ?: return null
+    return link.url.takeIf { link.start == 0 && link.end == text.length }
+}
+
+fun linkPath(url: String): String? {
+    val rest = url.substring(url.indexOf("://") + 3)
+    val at = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }
+    val path = if (at < 0) "" else rest.substring(at)
+    return path.takeUnless { it.isEmpty() || it == "/" }
+}
+
 private fun percentEncode(chunk: String): String =
     chunk.toByteArray(Charsets.UTF_8).joinToString("") { "%%%02X".format(it.toInt() and 0xff) }
 

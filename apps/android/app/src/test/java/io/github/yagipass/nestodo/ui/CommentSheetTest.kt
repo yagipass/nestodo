@@ -83,21 +83,32 @@ class CommentSheetTest {
     }
 
     @Test
-    fun `the button beside Post names the post whenever something is written, so marking a todo done never sends a note without saying so`() {
+    fun `a card for a page without a title names the site and shows the path, so two links to one site can be told apart`() {
         assertEquals(
-            listOf("Post & done", "Post & reopen"),
-            listOf(doneLabel(done = false, drafted = true), doneLabel(done = true, drafted = true)),
+            listOf(
+                CardText("example.com", "/pull/296"),
+                CardText("example.com", "/pull/301"),
+            ),
+            listOf(
+                cardText("https://www.example.com/pull/296", title = null, loading = false),
+                cardText("https://www.example.com/pull/301", title = null, loading = false),
+            ),
         )
     }
 
     @Test
-    fun `the button beside Post names only the change when nothing is written, so it reads as marking the todo alone`() {
+    fun `a card for a page with a title leads with the title and names the site under it, so the member knows where the link goes`() {
         assertEquals(
-            listOf("Mark done", "Reopen"),
-            listOf(
-                doneLabel(done = false, drafted = false),
-                doneLabel(done = true, drafted = false),
-            ),
+            CardText("Fluffy pancakes", "example.com"),
+            cardText("https://example.com/pancakes", title = "Fluffy pancakes", loading = false),
+        )
+    }
+
+    @Test
+    fun `a card still waiting for its page shows no title yet, so the site's name is not shown as the title and then replaced`() {
+        assertEquals(
+            CardText(null, "example.com"),
+            cardText("https://example.com/pancakes", title = null, loading = true),
         )
     }
 

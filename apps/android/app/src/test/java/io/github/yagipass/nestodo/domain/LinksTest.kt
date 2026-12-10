@@ -115,6 +115,44 @@ class LinksTest {
     }
 
     @Test
+    fun `a comment that is nothing but a link gives that link, so the comment can show as a card in place of a long URL`() {
+        assertEquals(
+            "https://example.com/blog/2026/12/changelog?utm_source=mail",
+            soleLinkOf("  https://example.com/blog/2026/12/changelog?utm_source=mail\n"),
+        )
+    }
+
+    @Test
+    fun `a comment that says anything besides its link gives none, so no words are hidden behind a card`() {
+        assertEquals(
+            listOf(null, null, null),
+            listOf(
+                soleLinkOf("Read https://example.com/changelog"),
+                soleLinkOf("https://example.com/changelog を読む"),
+                soleLinkOf("https://example.com/a https://example.com/b"),
+            ),
+        )
+    }
+
+    @Test
+    fun `a Markdown link gives none, so the words the link was written with stay on screen`() {
+        assertNull(soleLinkOf("[Changelog](https://example.com/changelog)"))
+    }
+
+    @Test
+    fun `the path of a link is what tells two links to one site apart, and a link to the site itself has none`() {
+        assertEquals(
+            listOf("/pull/296", "?q=pancakes", null, null),
+            listOf(
+                linkPath("https://example.com/pull/296"),
+                linkPath("https://example.com?q=pancakes"),
+                linkPath("https://example.com/"),
+                linkPath("https://example.com"),
+            ),
+        )
+    }
+
+    @Test
     fun `the label is lowercase like the host the browser opens so a capital I cannot pass for an l`() {
         assertEquals("paypai.example", Link(0, 0, "https://paypaI.example/").label)
     }
