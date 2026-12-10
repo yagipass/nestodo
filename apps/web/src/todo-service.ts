@@ -195,6 +195,28 @@ UNION ALL
 SELECT 'comment', NULL, id, body, via, created_at, edited_at, 2, id FROM todo_comments WHERE user_id = ?1 AND todo_id = ?2
 ORDER BY at, rank, seq`;
 
+const RENAME_GRACE = "+10 minutes";
+
+const recentSql = `WITH activity(id, kind, at, via, rank) AS (
+  SELECT id, 'created', created_at, NULL, 0 FROM todos WHERE user_id = ?1
+  UNION ALL
+  SELECT id, 'renamed', title_edited_at, NULL, 1 FROM todos WHERE user_id = ?1 AND title_edited_at > datetime(created_at, '${RENAME_GRACE}')
+  UNION ALL
+  SELECT todo_id, kind, at, NULL, 2 FROM todo_events WHERE user_id = ?1 AND kind IN ('completed', 'reopened')
+  UNION ALL
+  SELECT todo_id, 'commented', created_at, via, 3 FROM todo_comments WHERE user_id = ?1
+  UNION ALL
+  SELECT todo_id, 'comment_edited', edited_at, via, 4 FROM todo_comments WHERE user_id = ?1 AND edited_at IS NOT NULL
+),
+latest AS (
+  SELECT id, kind, at, via, row_number() OVER (PARTITION BY id ORDER BY at DESC, rank DESC) AS nth FROM activity
+)
+SELECT latest.id, latest.kind, latest.at, latest.via FROM latest
+JOIN todos ON todos.id = latest.id AND todos.user_id = ?1
+WHERE latest.nth = 1
+ORDER BY latest.at DESC, latest.id DESC
+LIMIT ?2`;
+
 const timelineImagesSql = `SELECT image.comment_id AS commentId, image.id FROM todo_comments AS comment
 JOIN comment_images AS image ON image.comment_id = comment.id AND image.user_id = comment.user_id
 WHERE comment.user_id = ?1 AND comment.todo_id = ?2
@@ -315,6 +337,10 @@ export async function updateTodo(userId: string, id: number, changes: TodoChange
         : null;
   const fields = {
     title: changes.title,
+    titleEditedAt:
+      changes.title === undefined
+        ? undefined
+        : sql`CASE WHEN ${todos.title} = ${changes.title} THEN ${todos.titleEditedAt} ELSE datetime('now') END`,
     icon: changes.icon,
     collapsed: changes.collapsed,
     completedAt,
@@ -384,7 +410,7 @@ export async function deleteTodo(userId: string, id: number, recursive: boolean)
   }
   await db.batch([
     db.insert(trashedTodos).select(sql`
-      SELECT id, user_id, ${id}, parent_id, position, title, icon, collapsed, completed_at, created_at, updated_at, datetime('now')
+      SELECT id, user_id, ${id}, parent_id, position, title, icon, collapsed, completed_at, created_at, updated_at, title_edited_at, datetime('now')
       FROM ${todos} WHERE user_id = ${userId} AND id IN ${subtreeOf(userId, id)}
     `),
     db.delete(todos).where(and(eq(todos.userId, userId), inArray(todos.id, subtreeOf(userId, id)))),
@@ -416,7 +442,7 @@ export async function restoreTodo(
       SELECT id, user_id,
         CASE WHEN id = ${id} THEN ${parentId} ELSE parent_id END,
         CASE WHEN id = ${id} THEN ${position} ELSE position END,
-        title, icon, collapsed, completed_at, created_at, updated_at
+        title, icon, collapsed, completed_at, created_at, updated_at, title_edited_at
       FROM ${trashedTodos} WHERE user_id = ${userId} AND batch = ${id}
     `),
     db
@@ -491,6 +517,21 @@ export async function timelineOf(userId: string, id: number): Promise<TimelineIt
           ),
         },
   );
+}
+
+export type RecentKind =
+  | "created"
+  | "renamed"
+  | "completed"
+  | "reopened"
+  | "commented"
+  | "comment_edited";
+
+export type RecentItem = { id: number; kind: RecentKind; at: string; via: Via | null };
+
+export async function recentOf(userId: string, limit: number): Promise<RecentItem[]> {
+  const { results } = await primary().prepare(recentSql).bind(userId, limit).all<RecentItem>();
+  return results.map((row) => ({ ...row, at: inUtc(row.at) }));
 }
 
 const commentColumns = {
