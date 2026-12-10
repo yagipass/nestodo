@@ -1,10 +1,12 @@
 package io.github.yagipass.nestodo.data
 
 import io.github.yagipass.nestodo.domain.Analytics
+import io.github.yagipass.nestodo.domain.CommentHit
 import io.github.yagipass.nestodo.domain.CommentImage
 import io.github.yagipass.nestodo.domain.Day
 import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.Profile
+import io.github.yagipass.nestodo.domain.Recent
 import io.github.yagipass.nestodo.domain.TimelineItem
 import io.github.yagipass.nestodo.domain.Todo
 import io.github.yagipass.nestodo.domain.Via
@@ -531,6 +533,60 @@ class TodoApiTest {
             val request = server.takeRequest()
             assertEquals("/api/v1/stats", request.url.encodedPath)
             assertEquals("Etc/GMT+12", request.url.queryParameter("tz"))
+        }
+
+    @Test
+    fun `recent work is read with what was done, when and whether Claude did it, at the server's default length`() =
+        runTest {
+            respond(
+                200,
+                """{"items":[
+                    {"id":12,"kind":"commented","at":"2026-12-10T05:32:10.120Z","via":"mcp"},
+                    {"id":7,"kind":"comment_edited","at":"2026-12-10T04:00:00Z","via":"app"},
+                    {"id":3,"kind":"renamed","at":"2026-12-09T03:30:00Z","via":null},
+                    {"id":4,"kind":"created","at":"2026-12-08T03:30:00Z","via":null},
+                    {"id":5,"kind":"completed","at":"2026-12-07T03:30:00Z","via":null},
+                    {"id":6,"kind":"reopened","at":"2026-12-06T03:30:00Z","via":null}
+                ]}""",
+            )
+            assertEquals(
+                listOf(
+                    Recent(
+                        12,
+                        Recent.Kind.Commented,
+                        Instant.parse("2026-12-10T05:32:10.120Z"),
+                        Via.Mcp,
+                    ),
+                    Recent(
+                        7,
+                        Recent.Kind.CommentEdited,
+                        Instant.parse("2026-12-10T04:00:00Z"),
+                        Via.App,
+                    ),
+                    Recent(3, Recent.Kind.Renamed, Instant.parse("2026-12-09T03:30:00Z")),
+                    Recent(4, Recent.Kind.Created, Instant.parse("2026-12-08T03:30:00Z")),
+                    Recent(5, Recent.Kind.Completed, Instant.parse("2026-12-07T03:30:00Z")),
+                    Recent(6, Recent.Kind.Reopened, Instant.parse("2026-12-06T03:30:00Z")),
+                ),
+                api().recent(),
+            )
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/api/v1/recent", request.url.encodedPath)
+            assertNull(request.url.query)
+        }
+
+    @Test
+    fun `comments are searched for the whole text typed, so words with spaces or an ampersand are matched as one phrase`() =
+        runTest {
+            respond(200, """{"todos":[{"id":12,"comment":"Ordered milk & tea for Friday"}]}""")
+            assertEquals(
+                listOf(CommentHit(12, "Ordered milk & tea for Friday")),
+                api().searchComments("milk & tea"),
+            )
+            val request = server.takeRequest()
+            assertEquals("/api/v1/search", request.url.encodedPath)
+            assertEquals("milk & tea", request.url.queryParameter("q"))
         }
 
     @Test

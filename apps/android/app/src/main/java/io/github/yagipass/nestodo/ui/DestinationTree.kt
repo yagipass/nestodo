@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import io.github.yagipass.nestodo.domain.Branch
 import io.github.yagipass.nestodo.domain.Guide
 import io.github.yagipass.nestodo.domain.guides
+import io.github.yagipass.nestodo.domain.marksOf
 
 @Composable
 internal fun DestinationTree(
@@ -103,14 +104,20 @@ private fun BranchRow(
     }
 }
 
-internal fun marked(text: AnnotatedString, match: String, color: Color): AnnotatedString {
-    if (match.isEmpty()) return text
+internal fun marked(text: AnnotatedString, match: String, color: Color): AnnotatedString =
+    marked(text, listOf(match), color)
+
+internal fun marked(text: AnnotatedString, tokens: List<String>, color: Color): AnnotatedString =
+    highlighted(text, marksOf(text.text, tokens), color)
+
+internal fun highlighted(
+    text: AnnotatedString,
+    marks: List<IntRange>,
+    color: Color,
+): AnnotatedString {
+    if (marks.isEmpty()) return text
     return buildAnnotatedString {
         append(text)
-        var at = text.text.indexOf(match, ignoreCase = true)
-        while (at >= 0) {
-            addStyle(SpanStyle(background = color), at, at + match.length)
-            at = text.text.indexOf(match, at + match.length, ignoreCase = true)
-        }
+        marks.forEach { addStyle(SpanStyle(background = color), it.first, it.last + 1) }
     }
 }
