@@ -7,7 +7,7 @@ use url::Url;
 use crate::access::Session;
 use crate::error::Error;
 use crate::http::{Call, Http, Response};
-use crate::todo::{Icon, Todo};
+use crate::todo::{Activity, Icon, Todo};
 
 const LOGIN_PATH: &str = "/cdn-cgi/access/login";
 
@@ -33,6 +33,11 @@ struct Icons {
     icons: Vec<Icon>,
 }
 
+#[derive(Deserialize)]
+struct Recent {
+    items: Vec<Activity>,
+}
+
 impl<'a> Api<'a> {
     pub fn new(http: &'a Http, base: &'a Url, session: Option<Session<'a>>, now: i64) -> Self {
         Self {
@@ -51,6 +56,12 @@ impl<'a> Api<'a> {
     pub fn icons(&mut self) -> Result<Vec<Icon>, Error> {
         let response = self.call(Method::GET, "/api/v1/icons", None, None)?;
         Ok(parse::<Icons>(&response)?.icons)
+    }
+
+    pub fn recent(&mut self, limit: u32) -> Result<Vec<Activity>, Error> {
+        let path = format!("/api/v1/recent?limit={limit}");
+        let response = self.call(Method::GET, &path, None, None)?;
+        Ok(parse::<Recent>(&response)?.items)
     }
 
     pub fn create(

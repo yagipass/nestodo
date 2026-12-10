@@ -1,6 +1,7 @@
 use std::collections::HashSet;
+use std::fmt::Display;
 
-use chrono::{Local, NaiveDateTime};
+use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
 use serde::{Deserialize, Serialize};
 
 use crate::outline::Outline;
@@ -27,6 +28,14 @@ impl Todo {
 pub struct Icon {
     pub id: String,
     pub name: String,
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub struct Activity {
+    pub id: u64,
+    pub kind: String,
+    pub at: String,
+    pub via: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -254,8 +263,12 @@ pub fn json(outline: &Outline, start: Option<&Todo>, view: &View) -> String {
         Some(todo) => serde_json::to_string_pretty(&node(outline, todo, view, 0, &mut seen)),
         None => serde_json::to_string_pretty(&nodes(outline, None, view, 1, &mut seen)),
     };
+    escaped(&text.expect("todos always serialize to JSON"))
+}
+
+fn escaped(text: &str) -> String {
     let mut out = String::new();
-    for c in text.expect("todos always serialize to JSON").chars() {
+    for c in text.chars() {
         if ('\u{7f}'..='\u{9f}').contains(&c) || is_bidi_control(c) {
             out.push_str(&format!("\\u{:04x}", u32::from(c)));
         } else {
@@ -304,6 +317,94 @@ fn node<'a>(
     }
 }
 
+fn found<'a>(
+    outline: &'a Outline,
+    activities: &'a [Activity],
+) -> impl Iterator<Item = (&'a Activity, &'a Todo)> {
+    activities
+        .iter()
+        .filter_map(|activity| Some((activity, outline.get(activity.id).ok()?)))
+}
+
+pub fn worked_on<'a>(outline: &'a Outline, activities: &'a [Activity]) -> Vec<&'a Todo> {
+    found(outline, activities).map(|(_, todo)| todo).collect()
+}
+
+fn happened(activity: &Activity) -> String {
+    match (activity.kind.as_str(), activity.via.as_deref()) {
+        ("created", _) => "added".into(),
+        ("commented", Some("mcp")) => "Claude commented".into(),
+        ("comment_edited", _) => "edited a comment".into(),
+        (kind, _) => printable(kind),
+    }
+}
+
+pub fn recent<Tz: TimeZone>(
+    outline: &Outline,
+    activities: &[Activity],
+    icons: &[Icon],
+    style: Style,
+    zone: &Tz,
+) -> String
+where
+    Tz::Offset: Display,
+{
+    let rows: Vec<_> = found(outline, activities).collect();
+    if rows.is_empty() {
+        return style.dim("No todos here yet.");
+    }
+    let actions: Vec<String> = rows
+        .iter()
+        .map(|(activity, _)| happened(activity))
+        .collect();
+    let action_width = actions
+        .iter()
+        .map(|action| action.chars().count())
+        .max()
+        .unwrap_or(0);
+    let id_width = rows
+        .iter()
+        .map(|(_, todo)| todo.id.to_string().len())
+        .max()
+        .unwrap_or(1);
+    rows.iter()
+        .zip(&actions)
+        .map(|((activity, todo), action)| {
+            format!(
+                "{}  {action:<action_width$}  {}{}",
+                time_in(&activity.at, zone),
+                render(outline, todo, id_width, "", false, icons, style),
+                style.dim(&format!("  under {}", outline.path(todo.parent_id)))
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[derive(Serialize)]
+struct Worked<'a> {
+    id: u64,
+    title: &'a str,
+    path: Vec<&'a str>,
+    kind: &'a str,
+    at: &'a str,
+    via: Option<&'a str>,
+}
+
+pub fn recent_json(outline: &Outline, activities: &[Activity]) -> String {
+    let worked: Vec<Worked> = found(outline, activities)
+        .map(|(activity, todo)| Worked {
+            id: todo.id,
+            title: &todo.title,
+            path: outline.path_titles(todo.parent_id),
+            kind: &activity.kind,
+            at: &activity.at,
+            via: activity.via.as_deref(),
+        })
+        .collect();
+    escaped(&serde_json::to_string_pretty(&worked).expect("recent work always serializes to JSON"))
+}
+
 pub fn detail(outline: &Outline, todo: &Todo) -> String {
     let children = outline.children(Some(todo.id));
     let open = children
@@ -345,19 +446,29 @@ fn is_bidi_control(c: char) -> bool {
 }
 
 fn local_time(utc: &str) -> String {
-    NaiveDateTime::parse_from_str(utc, "%Y-%m-%d %H:%M:%S").map_or_else(
-        |_| printable(utc),
-        |time| {
-            time.and_utc()
-                .with_timezone(&Local)
-                .format("%Y-%m-%d %H:%M")
-                .to_string()
-        },
-    )
+    time_in(utc, &Local)
+}
+
+fn time_in<Tz: TimeZone>(utc: &str, zone: &Tz) -> String
+where
+    Tz::Offset: Display,
+{
+    NaiveDateTime::parse_from_str(utc, "%Y-%m-%d %H:%M:%S")
+        .map(|time| time.and_utc())
+        .or_else(|_| DateTime::parse_from_rfc3339(utc).map(|time| time.to_utc()))
+        .map_or_else(
+            |_| printable(utc),
+            |time| {
+                time.with_timezone(zone)
+                    .format("%Y-%m-%d %H:%M")
+                    .to_string()
+            },
+        )
 }
 
 #[cfg(test)]
 mod tests {
+    use chrono::{FixedOffset, Utc};
     use serde_json::{Value, json};
 
     use super::*;
@@ -862,6 +973,118 @@ mod tests {
         assert_eq!(
             row(&outline, outline.get(1).unwrap(), &icons, PLAIN),
             "1 [ ] [ミケ\u{FFFD}[2J\u{FFFD}] Milk"
+        );
+    }
+
+    fn activity(id: u64, kind: &str, at: &str, via: Option<&str>) -> Activity {
+        Activity {
+            id,
+            kind: kind.into(),
+            at: at.into(),
+            via: via.map(Into::into),
+        }
+    }
+
+    fn tokyo() -> FixedOffset {
+        FixedOffset::east_opt(9 * 3600).unwrap()
+    }
+
+    #[test]
+    fn recent_says_when_in_the_local_zone_what_happened_and_where_each_todo_sits_with_ids_and_titles_lined_up()
+     {
+        let outline = sample();
+        let activities = [
+            activity(10, "completed", "2026-12-10T06:54:00Z", None),
+            activity(4, "commented", "2026-12-10T06:30:00.000Z", Some("mcp")),
+            activity(18, "created", "2026-12-09T15:00:00Z", None),
+        ];
+
+        assert_eq!(
+            recent(&outline, &activities, &[], PLAIN, &tokyo()),
+            "2026-12-10 15:54  completed         10 [x] Draft the release notes  under Home › Work › v2 release\n\
+             2026-12-10 15:30  Claude commented   4 [ ] v2 release  1/2  under Home › Work\n\
+             2026-12-10 00:00  added             18 [ ] Book the dentist  under Home"
+        );
+        assert!(
+            recent(&outline, &activities, &[], COLOR, &tokyo())
+                .ends_with("18 [ ] Book the dentist\x1b[2m  under Home\x1b[0m")
+        );
+    }
+
+    #[test]
+    fn says_what_happened_in_words_and_marks_only_the_comments_claude_wrote_as_claudes() {
+        for (kind, via, words) in [
+            ("created", None, "added"),
+            ("renamed", None, "renamed"),
+            ("completed", None, "completed"),
+            ("reopened", None, "reopened"),
+            ("commented", Some("app"), "commented"),
+            ("commented", Some("mcp"), "Claude commented"),
+            ("comment_edited", Some("app"), "edited a comment"),
+            ("comment_edited", Some("mcp"), "edited a comment"),
+            ("moved", None, "moved"),
+            ("moved\u{1b}[2J\u{202e}", None, "moved\u{FFFD}[2J\u{FFFD}"),
+        ] {
+            assert_eq!(
+                happened(&activity(18, kind, "2026-12-10T06:54:00Z", via)),
+                words,
+                "{kind} {via:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn recent_leaves_out_todos_deleted_since_the_server_listed_them_and_says_so_when_none_are_left()
+    {
+        let outline = sample();
+        let gone = activity(42, "created", "2026-12-10T06:00:00Z", None);
+        let dentist = activity(18, "created", "2026-12-09T15:00:00Z", None);
+
+        assert_eq!(
+            recent(&outline, std::slice::from_ref(&gone), &[], PLAIN, &Utc),
+            "No todos here yet."
+        );
+        assert_eq!(recent_json(&outline, std::slice::from_ref(&gone)), "[]");
+        let both = [gone, dentist];
+        assert_eq!(
+            recent(&outline, &both, &[], PLAIN, &Utc),
+            "2026-12-09 15:00  added  18 [ ] Book the dentist  under Home"
+        );
+        assert_eq!(worked_on(&outline, &both), [outline.get(18).unwrap()]);
+    }
+
+    #[test]
+    fn recent_shows_a_time_it_cannot_read_as_is_but_without_control_characters() {
+        let outline = sample();
+        let odd = activity(18, "created", "yesterday\u{1b}[2J", None);
+
+        assert_eq!(
+            recent(&outline, &[odd], &[], PLAIN, &Utc),
+            "yesterday\u{FFFD}[2J  added  18 [ ] Book the dentist  under Home"
+        );
+    }
+
+    #[test]
+    fn recent_json_gives_scripts_the_exact_kind_time_and_titles_above_each_todo_without_raw_c1() {
+        let stored = "Pay rent\u{9b}2J";
+        let outline = Outline::new(vec![
+            todo(1, None, 0, "Home chores", false),
+            todo(4, Some(1), 0, stored, false),
+        ]);
+        let activities = [
+            activity(4, "commented", "2026-12-10T06:30:00.000Z", Some("mcp")),
+            activity(1, "created", "2026-12-09T15:00:00Z", None),
+        ];
+
+        let text = recent_json(&outline, &activities);
+
+        assert!(!text.contains('\u{9b}'), "{text:?}");
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap(),
+            json!([
+                { "id": 4, "title": stored, "path": ["Home chores"], "kind": "commented", "at": "2026-12-10T06:30:00.000Z", "via": "mcp" },
+                { "id": 1, "title": "Home chores", "path": [], "kind": "created", "at": "2026-12-09T15:00:00Z", "via": null },
+            ])
         );
     }
 

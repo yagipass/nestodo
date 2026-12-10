@@ -18,6 +18,7 @@ fn nestodo(server: &ServerGuard, args: &[&str]) -> Output {
         .args(args)
         .env("NESTODO_BASE_URL", server.url())
         .env("NO_COLOR", "1")
+        .env("TZ", "JST-9")
         .output()
         .unwrap()
 }
@@ -1032,6 +1033,113 @@ fn deletes_a_whole_branch_with_one_request_because_the_server_takes_the_subtree(
     assert_eq!(stdout(&output), "Deleted todo 1 and 6 under it.\n");
     branch.assert();
     below.assert();
+}
+
+fn recent(server: &mut ServerGuard, limit: u32, items: Value) -> Mock {
+    api(
+        server,
+        "GET",
+        format!("/api/v1/recent?limit={limit}").as_str(),
+    )
+    .with_body(json!({ "items": items }).to_string())
+    .create()
+}
+
+#[test]
+fn lists_the_20_todos_worked_on_last_with_when_in_local_time_what_happened_and_where_each_sits() {
+    let mut server = server();
+    outline(&mut server);
+    let asked = recent(
+        &mut server,
+        20,
+        json!([
+            { "id": 10, "kind": "completed", "at": "2026-12-10T06:54:00Z", "via": null },
+            { "id": 4, "kind": "commented", "at": "2026-12-10T06:30:00.000Z", "via": "mcp" },
+            { "id": 42, "kind": "renamed", "at": "2026-12-10T06:00:00Z", "via": null },
+            { "id": 18, "kind": "comment_edited", "at": "2026-12-09T15:00:00.000Z", "via": "app" },
+        ]),
+    );
+
+    let output = nestodo(&server, &["recent"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    asked.assert();
+    assert_eq!(
+        stdout(&output),
+        "2026-12-10 15:54  completed         10 [x] Draft the release notes  under Home › Work › v2 release\n\
+         2026-12-10 15:30  Claude commented   4 [ ] v2 release  1/4  under Home › Work\n\
+         2026-12-10 00:00  edited a comment  18 [ ] Book the dentist  under Home\n"
+    );
+}
+
+#[test]
+fn asks_for_as_many_as_n_says_and_refuses_more_than_the_server_lists_before_sending_anything() {
+    let mut server = server();
+    listing(&mut server, json!([]));
+    let asked = recent(&mut server, 200, json!([]));
+
+    let output = nestodo(&server, &["recent", "-n", "200"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    asked.assert();
+    assert_eq!(stdout(&output), "No todos here yet.\n");
+    for n in ["0", "201"] {
+        let output = nestodo_sending_nothing(&["recent", "-n", n]);
+        assert_eq!(output.status.code(), Some(2), "{n}");
+    }
+}
+
+#[test]
+fn shows_image_icons_in_recent_work_by_name_as_list_does() {
+    let mut server = server();
+    listing(
+        &mut server,
+        json!([
+            item(1, None, 0, "Pets", false),
+            with_icon(item(2, Some(1), 0, "ミケの予防接種", false), &image(MIKE)),
+        ]),
+    );
+    recent(
+        &mut server,
+        20,
+        json!([{ "id": 2, "kind": "created", "at": "2026-12-10T06:54:00Z", "via": null }]),
+    );
+    let icons = icon_list(&mut server, 1);
+
+    let output = nestodo(&server, &["recent"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    icons.assert();
+    assert_eq!(
+        stdout(&output),
+        "2026-12-10 15:54  added  2 [ ] [ミケ] ミケの予防接種  under Home › Pets\n"
+    );
+}
+
+#[test]
+fn json_gives_scripts_each_todo_worked_on_with_the_titles_above_it_and_the_time_as_sent() {
+    let mut server = server();
+    outline(&mut server);
+    recent(
+        &mut server,
+        20,
+        json!([
+            { "id": 7, "kind": "renamed", "at": "2026-12-10T06:54:00Z", "via": null },
+            { "id": 42, "kind": "created", "at": "2026-12-10T06:00:00Z", "via": null },
+            { "id": 2, "kind": "commented", "at": "2026-12-09T15:00:00.000Z", "via": "mcp" },
+        ]),
+    );
+
+    let output = nestodo(&server, &["recent", "--json"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        serde_json::from_str::<Value>(&stdout(&output)).unwrap(),
+        json!([
+            { "id": 7, "title": "Show the CLI list as a tree", "path": ["Work", "v2 release"], "kind": "renamed", "at": "2026-12-10T06:54:00Z", "via": null },
+            { "id": 2, "title": "Chores", "path": [], "kind": "commented", "at": "2026-12-09T15:00:00.000Z", "via": "mcp" },
+        ])
+    );
 }
 
 #[test]
