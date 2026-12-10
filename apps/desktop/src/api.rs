@@ -13,6 +13,7 @@ use crate::access::{self, AccessApp, Session};
 use crate::error::Error;
 use crate::http::{Call, Http, Response, is_loopback};
 use crate::icon::ImageIcon;
+use crate::jump::{CommentHit, Recent};
 use crate::markdown::opens;
 use crate::profile::Profile;
 use crate::stats::Day;
@@ -54,6 +55,16 @@ pub struct StatsResponse {
 #[derive(Deserialize)]
 struct Many {
     todos: Vec<Todo>,
+}
+
+#[derive(Deserialize)]
+struct RecentList {
+    items: Vec<Recent>,
+}
+
+#[derive(Deserialize)]
+struct CommentHits {
+    todos: Vec<CommentHit>,
 }
 
 #[derive(Deserialize)]
@@ -179,6 +190,18 @@ impl Client {
         Ok(self
             .get::<Timeline>(format!("/api/v1/todos/{id}/timeline"))?
             .items)
+    }
+
+    pub fn recent(&self) -> Result<Vec<Recent>, Error> {
+        Ok(self.get::<RecentList>("/api/v1/recent".into())?.items)
+    }
+
+    pub fn search_comments(&self, query: &str) -> Result<Vec<CommentHit>, Error> {
+        let query: String = url::form_urlencoded::byte_serialize(query.as_bytes()).collect();
+        let query = query.replace('+', "%20");
+        Ok(self
+            .get::<CommentHits>(format!("/api/v1/search?q={query}"))?
+            .todos)
     }
 
     pub fn stats(&self, time_zone: &str) -> Result<StatsResponse, Error> {
@@ -558,6 +581,7 @@ mod tests {
 
     use super::*;
     use crate::access::jwt;
+    use crate::jump::RecentKind;
     use crate::store::MemoryStore;
 
     const LATER: i64 = 4_102_444_800;
@@ -1092,6 +1116,59 @@ mod tests {
                     open: 5,
                 }],
             }
+        );
+    }
+
+    #[test]
+    fn reads_the_recent_work_list_so_the_jump_dialog_can_say_what_was_last_done_and_by_whom() {
+        let mut server = Server::new();
+        let store = store_with(&[(Kind::App, &token("app", LATER))]);
+        let api = server
+            .mock("GET", "/api/v1/recent")
+            .with_body(
+                r#"{"items":[{"id":12,"kind":"commented","at":"2026-12-10T05:32:10.120Z","via":"mcp"},{"id":4,"kind":"renamed","at":"2026-12-09T23:00:00Z","via":null}]}"#,
+            )
+            .create();
+
+        let recent = signed_in(&server, &store).unwrap().recent().unwrap();
+
+        api.assert();
+        let read: Vec<(u64, RecentKind, bool)> = recent
+            .iter()
+            .map(|item| (item.id, item.kind, item.by_claude()))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                (12, RecentKind::Commented, true),
+                (4, RecentKind::Renamed, false)
+            ]
+        );
+    }
+
+    #[test]
+    fn comment_search_sends_the_whole_query_encoded_so_spaces_ampersands_and_percents_stay_part_of_it()
+     {
+        let mut server = Server::new();
+        let store = store_with(&[(Kind::App, &token("app", LATER))]);
+        let api = server
+            .mock("GET", "/api/v1/search")
+            .match_query(Matcher::UrlEncoded("q".into(), "50% off & free+tea".into()))
+            .with_body(r#"{"todos":[{"id":3,"comment":"Got 50% off & free+tea today"}]}"#)
+            .create();
+
+        let found = signed_in(&server, &store)
+            .unwrap()
+            .search_comments("50% off & free+tea")
+            .unwrap();
+
+        api.assert();
+        assert_eq!(
+            found,
+            [CommentHit {
+                id: 3,
+                comment: "Got 50% off & free+tea today".into(),
+            }]
         );
     }
 

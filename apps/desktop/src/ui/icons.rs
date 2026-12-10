@@ -28,6 +28,7 @@ pub enum Icon {
     Bot,
     Back,
     Image,
+    Jump,
 }
 
 impl Icon {
@@ -57,6 +58,7 @@ impl Icon {
             Icon::Bot => "icons/bot.svg",
             Icon::Back => "icons/back.svg",
             Icon::Image => "icons/image.svg",
+            Icon::Jump => "icons/jump.svg",
         })
     }
 }
@@ -128,6 +130,10 @@ fn svg_for(path: &str) -> Option<String> {
         "icons/image.svg" => line(
             "2",
             r#"<rect x="3.5" y="4.5" width="17" height="15" rx="4"/><circle cx="9" cy="10" r="1.5"/><path d="m4.5 17 4.5-4.5 3.5 3.5 2.5-2.5 4.5 4.5"/>"#,
+        ),
+        "icons/jump.svg" => line(
+            "2",
+            r#"<path d="M5 5v7a3 3 0 0 0 3 3h11"/><path d="m15 11 4 4-4 4"/>"#,
         ),
         APP_ICON => include_str!("../../../web/public/icon.svg").to_string(),
         _ => return None,
