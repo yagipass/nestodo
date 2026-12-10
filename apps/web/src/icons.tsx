@@ -43,6 +43,12 @@ const SHAPES = {
   down: <path d="M6.5 9.5 12 15l5.5-5.5" />,
   done: <rect x="4" y="4" width="16" height="16" rx="5" />,
   link: <path d="M8 16 16 8M10 8h6v6" />,
+  chain: (
+    <>
+      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+      <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+    </>
+  ),
   add: <path d="M12 5.5v13M5.5 12h13" />,
   close: <path d="M7 7l10 10M17 7 7 17" />,
   tick: <path d="M5 12l5 5 9-10" />,

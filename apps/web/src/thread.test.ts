@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { byDay, doneLabel, isPostKey, type Entry, type Keys } from "./thread";
+import { byDay, isPostKey, soleLinkOf, type Entry, type Keys } from "./thread";
 
 function event(at: string): Entry {
   return { type: "event", kind: "completed", at };
@@ -57,15 +57,22 @@ describe("isPostKey", () => {
   });
 });
 
-describe("doneLabel", () => {
-  it("names the post whenever something is written, so marking a todo done never sends a note without saying so", () => {
-    expect([doneLabel(false, true), doneLabel(true, true)]).toEqual([
-      "Post & done",
-      "Post & reopen",
-    ]);
+describe("soleLinkOf", () => {
+  it("finds the link in a comment that is nothing else, so the comment can show as a card in place of a long URL", () => {
+    expect(soleLinkOf("  https://example.com/blog/2026/12/changelog?utm_source=mail\n")).toBe(
+      "https://example.com/blog/2026/12/changelog?utm_source=mail",
+    );
   });
 
-  it("names only the change when nothing is written, so it reads as marking the todo alone", () => {
-    expect([doneLabel(false, false), doneLabel(true, false)]).toEqual(["Mark done", "Reopen"]);
+  it("finds none when the comment says anything besides the link, so no words are hidden behind a card", () => {
+    expect([
+      soleLinkOf("Read https://example.com/changelog"),
+      soleLinkOf("https://example.com/changelog を読む"),
+      soleLinkOf("https://example.com/a https://example.com/b"),
+    ]).toEqual([null, null, null]);
+  });
+
+  it("finds none in a Markdown link, so the words the link was written with stay on screen", () => {
+    expect(soleLinkOf("[Changelog](https://example.com/changelog)")).toBeNull();
   });
 });

@@ -18,8 +18,8 @@ import { problemOf } from "./problem";
 import type { Sync } from "./sync";
 import {
   byDay,
-  doneLabel,
   isPostKey,
+  soleLinkOf,
   type Attachment,
   type Comment,
   type Entry,
@@ -57,12 +57,10 @@ type Props = {
   title: string;
   path: Crumb[];
   done: boolean;
-  count: number;
   serverId: number | null;
   query: string;
   sync: Sync;
   editable: boolean;
-  avatar: ReactNode;
   focusRequest: number;
   width: number;
   onResize: (width: number, settled: boolean) => void;
@@ -74,7 +72,7 @@ type Props = {
     update: (current: readonly Attachment[]) => readonly Attachment[],
   ) => void;
   onCount: (key: string, delta: number) => void;
-  onCheck: (key: string, post?: () => boolean) => void;
+  onCheck: (key: string) => void;
   onBack: () => void;
   onClose: () => void;
 };
@@ -136,11 +134,30 @@ function linkPreviewOf(id: number, body: string) {
   return preview;
 }
 
-function LinkCard({ id, body }: { id: number; body: string }) {
+function pathOf(url: string) {
+  const rest = url.slice(url.indexOf("://") + 3);
+  const at = rest.search(/[/?#]/);
+  const path = at < 0 ? "" : rest.slice(at);
+  return path === "" || path === "/" ? null : path;
+}
+
+function LinkCard({
+  id,
+  body,
+  sole,
+  waiting,
+}: {
+  id: number;
+  body: string;
+  sole: string | null;
+  waiting: boolean;
+}) {
   const key = `${id}\n${body}`;
+  const fetches = !waiting && mayHaveLink(body);
   const [loaded, setLoaded] = useState<{ key: string; preview: LinkPreview | null } | null>(null);
 
   useEffect(() => {
+    if (!fetches) return;
     let gone = false;
     linkPreviewOf(id, body).then(
       (preview) => {
@@ -151,18 +168,41 @@ function LinkCard({ id, body }: { id: number; body: string }) {
     return () => {
       gone = true;
     };
-  }, [id, body]);
+  }, [id, body, fetches]);
 
-  const preview = loaded?.key === key ? loaded.preview : null;
-  if (!preview) return null;
+  const current = loaded?.key === key ? loaded : null;
+  const preview = current?.preview ?? null;
+  const url = preview?.url ?? sole;
+  if (url === null) return null;
+  const loading = waiting || (fetches && current === null);
+  const host = linkLabel(url);
+  const title = preview?.title ?? null;
+  const detail = loading || title !== null ? host : pathOf(url);
   return (
-    <a className="link-card" href={preview.url} target="_blank" rel="noreferrer">
-      {preview.image && (
+    <a
+      className="link-card"
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      aria-busy={loading || undefined}
+    >
+      {preview?.image ? (
         <img className="link-card-image" src={preview.image} alt="" loading="lazy" />
+      ) : (
+        <span className="link-card-tile" aria-hidden="true">
+          <Icon name="chain" size={16} />
+        </span>
       )}
       <span className="link-card-text">
-        {preview.title && <span className="link-card-title">{preview.title}</span>}
-        <span className="link-card-host">{linkLabel(preview.url)}</span>
+        {loading ? (
+          <span className="link-card-placeholder" aria-hidden="true" />
+        ) : (
+          <span className="link-card-title">{title ?? host}</span>
+        )}
+        {detail !== null && <span className="link-card-host">{detail}</span>}
+      </span>
+      <span className="link-card-open" aria-hidden="true">
+        <Icon name="link" size={16} />
       </span>
     </a>
   );
@@ -371,12 +411,10 @@ export function ThreadPane({
   title,
   path,
   done,
-  count,
   serverId,
   query,
   sync,
   editable,
-  avatar,
   focusRequest,
   width,
   onResize,
@@ -486,7 +524,7 @@ export function ThreadPane({
   const uploading = attached.some((attachment) => attachment.image === null);
   const drafted = draft.trim() !== "" || attached.length > 0;
   const postable = editable && !uploading && drafted;
-  const finishable = drafted ? postable : editable;
+  const name = title || "Untitled";
 
   useLayoutEffect(() => {
     const element = list.current;
@@ -587,10 +625,6 @@ export function ThreadPane({
     return true;
   }
 
-  function finish() {
-    if (finishable) onCheck(todoKey, drafted ? post : undefined);
-  }
-
   function save() {
     if (!editing || !editable) return;
     const body = editing.body.trim();
@@ -667,7 +701,7 @@ export function ThreadPane({
   }
 
   return (
-    <aside className="thread" aria-label={`Comments on ${title || "Untitled"}`}>
+    <aside className="thread" aria-label={`Comments on ${name}`}>
       <ThreadResizer width={width} onResize={onResize} />
       <header className="thread-head">
         <div className="thread-heading">
@@ -682,13 +716,20 @@ export function ThreadPane({
               ))}
             </p>
           )}
-          <h2>{title || "Untitled"}</h2>
-          <p className="thread-meta">
-            <span className={done ? "thread-state done" : "thread-state"}>
-              {done ? "Completed" : "Open"}
-            </span>
-            {count === 0 ? "No comments yet" : count === 1 ? "1 comment" : `${count} comments`}
-          </p>
+          <div className={done ? "thread-title done" : "thread-title"}>
+            <button
+              type="button"
+              className="thread-check"
+              aria-label={`Mark ${name} as ${done ? "not done" : "done"}`}
+              aria-pressed={done}
+              data-tip={done ? "Reopen" : "Mark done"}
+              disabled={!editable}
+              onClick={() => onCheck(todoKey)}
+            >
+              <Icon name={done ? "completed" : "done"} size={18} />
+            </button>
+            <h2>{name}</h2>
+          </div>
         </div>
         <button
           type="button"
@@ -719,10 +760,10 @@ export function ThreadPane({
                   return (
                     <li key={`event-${index}`} className={`thread-event ${entry.kind}`}>
                       <span className="thread-node" aria-hidden="true">
-                        <Icon name={EVENT_ICONS[entry.kind]} size={12} strokeWidth={3} />
+                        <Icon name={EVENT_ICONS[entry.kind]} size={10} strokeWidth={3.5} />
                       </span>
                       <span>
-                        <strong>{EVENT_LABELS[entry.kind]}</strong> at{" "}
+                        <strong>{EVENT_LABELS[entry.kind]}</strong> ·{" "}
                         <time dateTime={entry.at}>{time}</time>
                       </span>
                     </li>
@@ -731,9 +772,7 @@ export function ThreadPane({
                 if (entry.type === "pending") {
                   return (
                     <li key={entry.key} className="thread-comment pending">
-                      <span className="thread-avatar" aria-hidden="true">
-                        {avatar}
-                      </span>
+                      <span className="thread-dot" aria-hidden="true" />
                       <div className="thread-comment-body">
                         <p className="thread-comment-meta">Sending…</p>
                         {entry.body !== "" && <Body text={entry.body} query={query} view={view} />}
@@ -743,17 +782,27 @@ export function ThreadPane({
                   );
                 }
                 const edit = editing?.id === entry.id ? editing : null;
+                const sole = soleLinkOf(entry.body);
                 return (
-                  <li key={entry.id} className="thread-comment">
-                    <span
-                      className={entry.via === "mcp" ? "thread-avatar mcp" : "thread-avatar"}
-                      aria-hidden="true"
-                    >
-                      {entry.via === "mcp" ? <Icon name="bot" size={16} /> : avatar}
-                    </span>
+                  <li
+                    key={entry.id}
+                    className={entry.via === "mcp" ? "thread-comment mcp" : "thread-comment"}
+                  >
+                    {entry.via === "mcp" ? (
+                      <span className="thread-node" aria-hidden="true">
+                        <Icon name="bot" size={12} />
+                      </span>
+                    ) : (
+                      <span className="thread-dot" aria-hidden="true" />
+                    )}
                     <div className="thread-comment-body">
                       <p className="thread-comment-meta">
-                        {entry.via === "mcp" && <span className="thread-via">via MCP</span>}
+                        {entry.via === "mcp" && (
+                          <>
+                            <span className="thread-via">via MCP</span>
+                            <span aria-hidden="true">·</span>
+                          </>
+                        )}
                         <time dateTime={entry.at}>{time}</time>
                         {entry.editedAt && <span>(edited)</span>}
                         {editable && !edit && (
@@ -808,11 +857,22 @@ export function ThreadPane({
                             </button>
                           </div>
                         </div>
+                      ) : sole !== null ? (
+                        <LinkCard
+                          id={entry.id}
+                          body={entry.body}
+                          sole={sole}
+                          waiting={saving.has(entry.id)}
+                        />
                       ) : (
-                        entry.body !== "" && <Body text={entry.body} query={query} view={view} />
-                      )}
-                      {!edit && !saving.has(entry.id) && mayHaveLink(entry.body) && (
-                        <LinkCard id={entry.id} body={entry.body} />
+                        <>
+                          {entry.body !== "" && (
+                            <Body text={entry.body} query={query} view={view} />
+                          )}
+                          {!saving.has(entry.id) && mayHaveLink(entry.body) && (
+                            <LinkCard id={entry.id} body={entry.body} sole={null} waiting={false} />
+                          )}
+                        </>
                       )}
                       <CommentImages
                         urls={entry.images.map((image) => image.url)}
@@ -839,52 +899,44 @@ export function ThreadPane({
         onDragOver={onDragOver}
         onDrop={onDrop}
       >
-        {attached.length > 0 && (
-          <ul className="thread-attachments" aria-label="Images to post">
-            {attached.map((attachment) => (
-              <li
-                key={attachment.key}
-                className={attachment.image ? "thread-attachment" : "thread-attachment uploading"}
-                aria-busy={attachment.image === null}
-              >
-                <img src={attachment.preview} alt="" />
-                <button
-                  type="button"
-                  className="thread-attachment-remove"
-                  aria-label="Remove image"
-                  onClick={() => detach(attachment)}
+        <div className="thread-compose-box">
+          {attached.length > 0 && (
+            <ul className="thread-attachments" aria-label="Images to post">
+              {attached.map((attachment) => (
+                <li
+                  key={attachment.key}
+                  className={attachment.image ? "thread-attachment" : "thread-attachment uploading"}
+                  aria-busy={attachment.image === null}
                 >
-                  <Icon name="close" size={12} strokeWidth={3} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <textarea
-          ref={composer}
-          aria-label="Add a comment"
-          placeholder="Add to the log…"
-          value={draft}
-          readOnly={!editable}
-          maxLength={MAX_COMMENT_LENGTH}
-          rows={3}
-          onChange={(event) => {
-            const value = event.target.value;
-            onDraft(todoKey, () => value);
-          }}
-          onKeyDown={onComposerKeyDown}
-          onPaste={onPaste}
-        />
-        {problem && (
-          <p className="thread-problem" role="alert">
-            {problem}
-          </p>
-        )}
-        <div className="thread-compose-foot">
-          <span className="thread-hint">
-            <kbd>Enter</kbd> to post, <kbd>Esc</kbd> back to the item
-          </span>
-          <div className="thread-compose-actions">
+                  <img src={attachment.preview} alt="" />
+                  <button
+                    type="button"
+                    className="thread-attachment-remove"
+                    aria-label="Remove image"
+                    onClick={() => detach(attachment)}
+                  >
+                    <Icon name="close" size={12} strokeWidth={3} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <textarea
+            ref={composer}
+            aria-label="Add a comment"
+            placeholder="Add to the log…"
+            value={draft}
+            readOnly={!editable}
+            maxLength={MAX_COMMENT_LENGTH}
+            rows={2}
+            onChange={(event) => {
+              const value = event.target.value;
+              onDraft(todoKey, () => value);
+            }}
+            onKeyDown={onComposerKeyDown}
+            onPaste={onPaste}
+          />
+          <div className="thread-compose-foot">
             <input
               ref={picker}
               type="file"
@@ -906,19 +958,20 @@ export function ThreadPane({
               <Icon name="image" size={18} />
             </button>
             <button
-              type="button"
-              className="pill thread-done"
-              disabled={!finishable}
-              onClick={finish}
+              type="submit"
+              className="pill primary"
+              data-tip="Post (Enter)"
+              disabled={!postable}
             >
-              <Icon name={done ? "reopen" : "completed"} size={16} />
-              {doneLabel(done, drafted)}
-            </button>
-            <button type="submit" className="pill primary" disabled={!postable}>
               Post
             </button>
           </div>
         </div>
+        {problem && (
+          <p className="thread-problem" role="alert">
+            {problem}
+          </p>
+        )}
       </form>
 
       {deleting && (

@@ -9,6 +9,7 @@
   --hover-on-bg: light-dark(#e6dff5, #2b2345);
   --hover-strong-on-bg: light-dark(#d4cbea, #382f55);
   --guide: light-dark(#cdbcfa, #54469a);
+  --node: light-dark(#7c61d2, #8f79e0);
   --accent: light-dark(#53419b, #cdbdff);
   --accent-strong: light-dark(#3b2c7a, #ece5ff);
   --accent-soft: light-dark(#ece5fd, #33295a);
@@ -102,6 +103,7 @@ body {
   body:has(.thread) .app-header {
     position: sticky;
     top: 0;
+    border-bottom: 1px solid var(--border);
     background: var(--bg);
   }
 
@@ -1145,7 +1147,7 @@ a {
   flex-direction: column;
   width: var(--thread-width);
   border-left: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--bg);
 }
 
 body:has(.thread) .app {
@@ -1188,8 +1190,18 @@ body:has(.thread) .app {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 18px 14px 14px 20px;
+  padding: 10px 10px 14px 16px;
   border-bottom: 1px solid var(--border);
+}
+
+.thread-head > .icon-button {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.thread-head > .icon-button:hover {
+  background: var(--hover-on-bg);
 }
 
 .thread-heading {
@@ -1197,16 +1209,64 @@ body:has(.thread) .app {
   min-width: 0;
 }
 
+.thread-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
 .thread-heading h2 {
   margin: 0;
+  padding-top: 2px;
   font-size: 1.0625rem;
   font-weight: 650;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
+.thread-title.done h2 {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.thread-check {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+}
+
+.thread-check:hover {
+  background: var(--hover-strong-on-bg);
+  color: var(--text);
+}
+
+.thread-check[aria-pressed="true"],
+.thread-check[aria-pressed="true"]:hover {
+  color: var(--accent);
+}
+
+.thread-check:disabled {
+  background: none;
+  opacity: 0.4;
+}
+
+.thread-check[data-tip]::after {
+  right: auto;
+  left: 0;
+}
+
 .thread-path {
-  margin: 0 0 4px;
+  margin: 0 0 4px 4px;
+  padding: 7px 0;
   color: var(--muted);
   font-size: 0.75rem;
   line-height: 18px;
@@ -1226,27 +1286,9 @@ body:has(.thread) .app {
   vertical-align: -4px;
 }
 
-.thread-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
-.thread-state,
 .thread-via {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
-}
-
-.thread-state.done {
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 .thread-log {
@@ -1266,21 +1308,14 @@ body:has(.thread) .app {
 }
 
 .thread-date {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   margin: 16px 0 8px;
   color: var(--muted);
   font-size: 0.75rem;
   font-weight: 600;
 }
 
-.thread-date::before,
-.thread-date::after {
-  content: "";
-  flex: 1 1 auto;
-  height: 1px;
-  background: var(--border);
+.thread-day + .thread-day .thread-date {
+  margin-top: 8px;
 }
 
 .thread-event,
@@ -1288,6 +1323,7 @@ body:has(.thread) .app {
   position: relative;
   display: flex;
   gap: 12px;
+  padding-bottom: 12px;
 }
 
 .thread-day li::before {
@@ -1295,24 +1331,24 @@ body:has(.thread) .app {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 13px;
+  left: 5px;
   width: 2px;
-  background: var(--accent-soft);
+  background: var(--accent-soft-on-bg);
 }
 
 .thread-day li:first-child::before {
-  top: 17px;
+  top: 10px;
 }
 
 .thread-day li:last-child::before {
-  bottom: calc(100% - 17px);
+  bottom: calc(100% - 10px);
 }
 
 .thread-event {
   align-items: center;
-  min-height: 34px;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: 0.78125rem;
+  line-height: 20px;
 }
 
 .thread-event strong {
@@ -1326,11 +1362,11 @@ body:has(.thread) .app {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin: 0 3px;
+  width: 16px;
+  height: 16px;
+  margin: 0 -2px;
   border-radius: 50%;
-  background: var(--accent-soft);
+  background: var(--accent-soft-on-bg);
   color: var(--accent);
 }
 
@@ -1340,56 +1376,71 @@ body:has(.thread) .app {
 }
 
 .thread-event.reopened .thread-node {
-  background: var(--surface);
-  box-shadow: inset 0 0 0 2px var(--guide);
-}
-
-.thread-avatar {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-top: 4px;
-  overflow: hidden;
-  border-radius: 50%;
-  background: var(--accent-soft-on-bg);
-  color: var(--accent);
-}
-
-.thread-avatar.mcp {
-  background: var(--surface);
+  background: var(--bg);
   box-shadow: inset 0 0 0 1.5px var(--guide);
 }
 
+.thread-comment .thread-node {
+  width: 20px;
+  height: 20px;
+  margin: 0 -4px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--node);
+}
+
+.thread-dot {
+  position: relative;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border: 2px solid var(--node);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
 .thread-comment-body {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
-  padding: 4px 0 14px;
 }
 
 .thread-comment-meta {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
-  margin: 0;
+  margin: 0 0 2px;
   color: var(--muted);
   font-size: 0.75rem;
+  line-height: 20px;
 }
 
 .thread-actions {
+  position: absolute;
+  top: -6px;
+  right: -4px;
   display: flex;
   gap: 2px;
-  margin-left: auto;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--menu-shadow);
   opacity: 0;
+  pointer-events: none;
 }
 
 .thread-comment:hover .thread-actions,
 .thread-comment:focus-within .thread-actions {
   opacity: 1;
+  pointer-events: auto;
+}
+
+.thread-comment.mcp .thread-text {
+  margin-top: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--hover-on-bg);
 }
 
 .thread-actions .icon-button {
@@ -1467,7 +1518,7 @@ body:has(.thread) .app {
 .thread-text code {
   padding: 1px 5px;
   border-radius: 5px;
-  background: var(--accent-soft);
+  background: var(--accent-soft-on-bg);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.875em;
 }
@@ -1475,7 +1526,7 @@ body:has(.thread) .app {
 .thread-text pre {
   padding: 8px 12px;
   border-radius: 10px;
-  background: var(--accent-soft);
+  background: var(--accent-soft-on-bg);
   line-height: 1.55;
   white-space: pre;
   overflow-x: auto;
@@ -1495,13 +1546,12 @@ body:has(.thread) .app {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 10px 0 0 40px;
+  margin: 10px 0 0 24px;
   color: var(--muted);
   font-size: 0.8125rem;
 }
 
-.thread-edit textarea,
-.thread-compose textarea {
+.thread-edit textarea {
   display: block;
   width: 100%;
   min-height: 4.5em;
@@ -1518,8 +1568,7 @@ body:has(.thread) .app {
   resize: none;
 }
 
-.thread-edit textarea:focus,
-.thread-compose textarea:focus {
+.thread-edit textarea:focus {
   border-color: var(--accent);
   outline: none;
 }
@@ -1533,46 +1582,63 @@ body:has(.thread) .app {
 
 .thread-compose {
   padding: 12px 16px 16px;
-  border-top: 1px solid var(--border);
+}
+
+.thread-compose-box {
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.thread-compose-box:focus-within {
+  border-color: var(--accent);
+}
+
+.thread-compose textarea {
+  display: block;
+  width: 100%;
+  min-height: 3.6em;
+  max-height: 40vh;
+  padding: 10px 12px 4px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.90625rem;
+  line-height: 1.5;
+  field-sizing: content;
+  resize: none;
+  outline: none;
 }
 
 .thread-compose-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 6px;
+  padding: 4px 6px 6px;
 }
 
-.thread-compose-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.thread-compose-foot .icon-button {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
 }
 
-.thread-compose-actions .icon-button:disabled {
+.thread-compose-foot .icon-button:disabled {
   background: none;
   opacity: 0.4;
 }
 
-.thread-done {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px 0 10px;
-  border-color: var(--guide);
-  color: var(--accent);
-  font-weight: 600;
-  white-space: nowrap;
+.thread-compose-foot .pill {
+  position: relative;
+  height: 32px;
+  margin-left: auto;
+  border-radius: 8px;
 }
 
-.thread-done:hover {
-  background: var(--accent-soft);
-}
-
-.thread-done:disabled {
-  background: var(--surface);
-  opacity: 0.4;
+.thread-compose-foot [data-tip]::after {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 
 .thread-problem {
@@ -1587,7 +1653,7 @@ body:has(.thread) .app {
   gap: 10px;
   max-width: 100%;
   margin-top: 6px;
-  padding: 6px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -1606,25 +1672,51 @@ body:has(.thread) .app {
 
 .link-card-image {
   flex: none;
-  width: 96px;
-  height: 64px;
+  width: 64px;
+  height: 40px;
   border-radius: 6px;
   background: var(--accent-soft);
   object-fit: cover;
 }
 
+.link-card-tile {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .link-card-text {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 2px 4px 2px 2px;
+}
+
+.link-card-placeholder {
+  width: 60%;
+  height: 10px;
+  margin: 4px 0;
+  border-radius: 5px;
+  background: var(--border);
+}
+
+.link-card-open {
+  display: flex;
+  flex: none;
+  color: var(--muted);
 }
 
 .link-card-title {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -1655,7 +1747,7 @@ body:has(.thread) .app {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--accent-soft);
+  background: var(--accent-soft-on-bg);
   cursor: zoom-in;
 }
 
@@ -1683,15 +1775,15 @@ body:has(.thread) .app {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 0 0 10px;
-  padding: 0;
+  margin: 0;
+  padding: 10px 10px 0;
   list-style: none;
 }
 
 .thread-attachment {
   position: relative;
-  width: 64px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -1754,15 +1846,6 @@ body:has(.thread) .app {
   right: 12px;
   background: rgb(0 0 0 / 45%);
   color: #fff;
-}
-
-.thread-hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 0.75rem;
 }
 
 .confirm .confirm-quote {
@@ -1943,13 +2026,31 @@ kbd {
   .fold,
   .set-icon,
   .comment-button,
-  .check,
-  .thread-actions {
+  .check {
     opacity: 1;
   }
 
-  .thread-hint {
-    display: none;
+  .thread-comment-meta {
+    min-height: 28px;
+  }
+
+  .thread-dot {
+    margin-top: 8px;
+  }
+
+  .thread-comment .thread-node {
+    margin-top: 4px;
+  }
+
+  .thread-actions {
+    position: static;
+    margin-left: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+    opacity: 1;
+    pointer-events: auto;
   }
 }
 
