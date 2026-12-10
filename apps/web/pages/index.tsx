@@ -9,8 +9,7 @@ import {
   type PointerEvent,
 } from "react";
 import { flushSync } from "react-dom";
-import { useShared } from "@void/react";
-import { AppHeader, Avatar, useBackdropClose } from "./layout";
+import { AppHeader, useBackdropClose } from "./layout";
 import { base64Of, squareImageFrom } from "../src/avatar-image";
 import { Icon } from "../src/icons";
 import { IMAGE_ICON_SIZE, nameFromFile, type ImageIcon } from "../src/image-icons";
@@ -674,7 +673,6 @@ type Confirming = {
   key: string;
   focus?: Focus;
   before?: Focus;
-  post?: () => boolean;
   fromCheck?: boolean;
 };
 
@@ -801,7 +799,6 @@ export default function OutlinePage({
   const hits = searchHits(outline, rows, text);
   const at = current === null ? -1 : hits.indexOf(current);
   const threadItem = thread === null ? undefined : outline[thread];
-  const avatarUrl = useShared()?.auth?.profile?.avatarUrl ?? null;
 
   useEffect(() => {
     const refresh = async () => {
@@ -1012,16 +1009,10 @@ export default function OutlinePage({
       setUndoOffer({ key, outline: change.outline });
   }
 
-  function check(key: string, post?: () => boolean) {
+  function check(key: string) {
     if (needsConfirming("done", key))
-      return setConfirming({ kind: "done", key, before: focused(), post });
-    checkAfter(key, post);
-  }
-
-  function checkAfter(key: string, post?: () => boolean, before = focused()) {
-    const posted = post?.() ?? false;
-    const counted = posted ? setComments(outline, key, outline[key].comments + 1) : outline;
-    apply(toggleDone(counted, key), undefined, before);
+      return setConfirming({ kind: "done", key, before: focused() });
+    apply(toggleDone(outline, key), undefined, focused());
   }
 
   function removeRow(key: string, index: number, confirmed = false, before = focused()) {
@@ -1035,14 +1026,13 @@ export default function OutlinePage({
   function confirm() {
     if (!confirming) return;
     setConfirming(null);
-    const { kind, key, focus, before, post, fromCheck } = confirming;
+    const { kind, key, focus, before, fromCheck } = confirming;
     const item = outline[key];
     if (!item) return;
     if (kind === "done" && item.done) {
       if (focus) pendingFocus.current = focus;
       return;
     }
-    if (post) return checkAfter(key, post, before);
     const index = rows.findIndex((row) => row.key === key);
     if (index < 0)
       apply(kind === "done" ? toggleDone(outline, key) : remove(outline, key), undefined, before);
@@ -1567,12 +1557,10 @@ export default function OutlinePage({
           title={threadItem.title}
           path={pathOf(thread)}
           done={threadItem.done}
-          count={threadItem.comments}
           serverId={sync.idOf(thread)}
           query={query}
           sync={sync}
           editable={!failed}
-          avatar={<Avatar url={avatarUrl} size={28} />}
           focusRequest={threadFocus?.key === thread ? threadFocus.request : 0}
           width={threadWidth}
           onResize={(width, settled) => {

@@ -1,4 +1,5 @@
 import type { CommentImage } from "./comment-images";
+import { findLinks } from "./title";
 
 export type Comment = {
   id: number;
@@ -75,7 +76,10 @@ export function isPostKey({ key, shiftKey, altKey, isComposing }: Keys) {
   return key === "Enter" && !isComposing && !altKey && !shiftKey;
 }
 
-export function doneLabel(done: boolean, drafted: boolean) {
-  if (drafted) return done ? "Post & reopen" : "Post & done";
-  return done ? "Reopen" : "Mark done";
+export function soleLinkOf(body: string): string | null {
+  const text = body.trim();
+  const links = findLinks(text);
+  if (links.length !== 1) return null;
+  const [link] = links;
+  return link.start === 0 && link.end === text.length ? link.url : null;
 }
