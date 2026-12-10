@@ -9,6 +9,8 @@ import {
   accessAssertion,
   json,
   Session,
+  setEventTimeDirectly,
+  setTimeDirectly,
   signedInUser,
   type Comment,
   type Day,
@@ -220,6 +222,85 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     ]);
     expect(comment).toMatchObject({ body: "bought white paint", imageCount: 0 });
     expect(comment).not.toHaveProperty("images");
+  });
+
+  it("shows Claude the todos worked on last, where each sits in the outline and which comments it wrote itself, so it can pick up where the member left off", async () => {
+    const { web, claude } = await member();
+    await (await signedInUser()).createTodo("someone else's todo");
+    const trip = await web.createTodo("plan trip");
+    const hotel = await web.createTodo("book hotel", { parentId: trip.id });
+    const inn = await web.createTodo("call the inn", { parentId: hotel.id });
+    const milk = await web.createTodo("buy milk");
+    await web.patch(milk.id, { completed: true });
+    const own = await web.comment(trip.id, "May 3 to 5");
+    const { comment: written } = await value<{ comment: Comment }>(claude, "add_comment", {
+      id: inn.id,
+      body: "two rooms left",
+    });
+    for (const [todo, time] of [
+      [trip, "2026-12-01 09:00:00"],
+      [hotel, "2026-12-01 09:01:00"],
+      [inn, "2026-12-01 09:02:00"],
+      [milk, "2026-12-01 09:03:00"],
+    ] as const)
+      setTimeDirectly("todos", "created_at", todo.id, time);
+    setTimeDirectly("todo_comments", "created_at", own.id, "2026-12-01 12:00:00.000");
+    setEventTimeDirectly(milk.id, "completed", "2026-12-02 09:00:00");
+    setTimeDirectly("todo_comments", "created_at", written.id, "2026-12-03 09:00:00.000");
+
+    expect(await value(claude, "list_recent")).toEqual({
+      items: [
+        {
+          id: inn.id,
+          title: "call the inn",
+          path: ["plan trip", "book hotel"],
+          kind: "commented",
+          at: "2026-12-03T09:00:00.000Z",
+          via: "mcp",
+        },
+        {
+          id: milk.id,
+          title: "buy milk",
+          path: [],
+          kind: "completed",
+          at: "2026-12-02T09:00:00Z",
+          via: null,
+        },
+        {
+          id: trip.id,
+          title: "plan trip",
+          path: [],
+          kind: "commented",
+          at: "2026-12-01T12:00:00.000Z",
+          via: "app",
+        },
+        {
+          id: hotel.id,
+          title: "book hotel",
+          path: ["plan trip"],
+          kind: "created",
+          at: "2026-12-01T09:01:00Z",
+          via: null,
+        },
+      ],
+    });
+  });
+
+  it("lists the 20 todos worked on last unless Claude asks for another number up to 200, so a quick look does not pull in the whole outline", async () => {
+    const { web, claude } = await member();
+    const added: Todo[] = [];
+    for (let n = 0; n < 21; n++) added.push(await web.createTodo(`todo ${n}`));
+    const newestFirst = added.map((todo) => todo.id).reverse();
+    const listed = async (args: Record<string, unknown> = {}) =>
+      (await value<{ items: { id: number }[] }>(claude, "list_recent", args)).items.map(
+        (item) => item.id,
+      );
+
+    expect(await listed()).toEqual(newestFirst.slice(0, 20));
+    expect(await listed({ limit: 1 })).toEqual(newestFirst.slice(0, 1));
+    expect(await listed({ limit: 200 })).toEqual(newestFirst);
+    for (const limit of [0, 201, 2.5])
+      expect((await call(claude, "list_recent", { limit })).isError).toBe(true);
   });
 
   it("lets Claude set, show and remove an icon, so it can mark a todo the way the member would in the app", async () => {
@@ -462,6 +543,7 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
       "get_timeline",
       "get_todo",
       "list_icons",
+      "list_recent",
       "list_todos",
       "update_todo",
     ]);
@@ -484,7 +566,7 @@ describe("MCP endpoint that Claude reaches through its own Access app", () => {
     expect(hints.update_todo).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     for (const name of ["add_todo", "add_comment"])
       expect(hints[name]).toMatchObject({ readOnlyHint: false, destructiveHint: false });
-    for (const name of ["list_todos", "get_todo", "get_timeline", "get_stats"])
+    for (const name of ["list_todos", "list_recent", "get_todo", "get_timeline", "get_stats"])
       expect(hints[name]).toMatchObject({ readOnlyHint: true });
   });
 
