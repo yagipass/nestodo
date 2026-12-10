@@ -1,5 +1,23 @@
 # Changelog
 
+## [v0.19.0](https://github.com/yagipass/nestodo/compare/v0.18.3...v0.19.0) - 2026-12-10
+
+### Web
+- feat(web): redesign the comments pane as a timeline with a title check by @yagipass in https://github.com/yagipass/nestodo/pull/307
+- feat: jump to recent or searched todos, and list recent work everywhere by @yagipass in https://github.com/yagipass/nestodo/pull/324
+- build(web): bump the minor-and-patch group with 2 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/316
+### Android
+- feat(android): rework the comment sheet as a timeline with a title check by @yagipass in https://github.com/yagipass/nestodo/pull/309
+### Desktop
+- feat(desktop): rework the comments pane as a timeline with a title check by @yagipass in https://github.com/yagipass/nestodo/pull/308
+### Dependencies
+- build(cli): bump webbrowser from 1.2.7 to 1.2.8 in /apps/cli in the minor-and-patch group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/313
+- build(android): bump the minor-and-patch group in /apps/android with 3 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/317
+- build(nix): bump the flake-inputs group with 2 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/314
+- build(web): bump vite-plus from 1.8.0 to 1.9.0 in the vite-plus group across 1 directory by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/315
+### Maintenance
+- build(desktop): build on gpui 0.3.0 from crates.io instead of gpui-pre by @yagipass in https://github.com/yagipass/nestodo/pull/312
+
 ## [v0.18.3](https://github.com/yagipass/nestodo/compare/v0.18.2...v0.18.3) - 2026-12-09
 
 ### Web

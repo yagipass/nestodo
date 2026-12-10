@@ -80,7 +80,7 @@ async function refusingRejections(action: () => Promise<CallToolResult>) {
 }
 
 export function nestodoMcpServer(userId: string) {
-  const server = new McpServer({ name: "nestodo", version: "0.18.3" });
+  const server = new McpServer({ name: "nestodo", version: "0.19.0" });
 
   server.registerTool(
     "list_todos",
