@@ -524,7 +524,7 @@ class TodoViewModelTest {
         assertNull(viewModel.state.value.notice)
 
         viewModel.openComments(4)
-        viewModel.finishTodo("")
+        viewModel.finishTodo()
 
         assertTrue(viewModel.state.value.outline[4]!!.completed)
         assertNull(viewModel.state.value.notice)
@@ -2236,7 +2236,7 @@ class TodoViewModelTest {
         val viewModel = viewModel()
         viewModel.openComments(4)
 
-        assertFalse(viewModel.finishTodo(""))
+        viewModel.finishTodo()
 
         assertTrue(viewModel.state.value.outline[4]!!.completed)
         assertNull(viewModel.state.value.caret)
@@ -2246,7 +2246,7 @@ class TodoViewModelTest {
             viewModel.comments().entries,
         )
 
-        assertFalse(viewModel.finishTodo(""))
+        viewModel.finishTodo()
 
         assertFalse(viewModel.state.value.outline[4]!!.completed)
         assertEquals(
@@ -2262,38 +2262,11 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `Post & done sends the note before completing, so the log reads the note and then the completion`() {
-        val viewModel = viewModel()
-        viewModel.openComments(4)
-
-        assertTrue(viewModel.finishTodo("Booked for Tuesday"))
-
-        assertEquals(
-            listOf(
-                "GET 4 timeline",
-                "POST comment on 4 \"Booked for Tuesday\"",
-                "PATCH 4 completed true",
-                "GET 4 timeline",
-            ),
-            repository.calls,
-        )
-        assertEquals(
-            listOf(
-                created,
-                TimelineItem.Comment(500, "Booked for Tuesday", at = POSTED),
-                TimelineItem.Event(TimelineItem.Event.Kind.Completed, POSTED),
-            ),
-            viewModel.comments().entries,
-        )
-        assertEquals(1, viewModel.state.value.outline[4]!!.comments)
-    }
-
-    @Test
-    fun `Post & done on a todo with open todos under it asks first, and cancelling sends nothing so the note stays to be posted`() {
+    fun `Mark done in the log on a todo with open todos under it asks first, as the outline does, and cancelling changes nothing`() {
         val viewModel = viewModel()
         viewModel.openComments(1)
 
-        assertFalse(viewModel.finishTodo("Bought it all"))
+        viewModel.finishTodo()
         assertTrue(viewModel.comments().finishing)
         viewModel.cancelFinish()
 
@@ -2301,17 +2274,12 @@ class TodoViewModelTest {
         assertEquals(listOf("GET 1 timeline"), repository.calls)
         assertTrue(viewModel.state.value.rows.none { it.completed })
 
-        assertFalse(viewModel.finishTodo("Bought it all"))
-        assertTrue(viewModel.confirmFinish("Bought it all"))
+        viewModel.finishTodo()
+        viewModel.confirmFinish()
 
         assertFalse(viewModel.comments().finishing)
         assertEquals(
-            listOf(
-                "GET 1 timeline",
-                "POST comment on 1 \"Bought it all\"",
-                "PATCH 1 completed true",
-                "GET 1 timeline",
-            ),
+            listOf("GET 1 timeline", "PATCH 1 completed true", "GET 1 timeline"),
             repository.calls,
         )
         assertEquals(
@@ -2326,27 +2294,52 @@ class TodoViewModelTest {
         viewModel.toggleShowCompleted()
         viewModel.openComments(4)
 
-        viewModel.finishTodo("")
+        viewModel.finishTodo()
 
         assertEquals(listOf("Groceries", "  Milk", "  Eggs"), viewModel.outline())
         assertEquals(4L, viewModel.comments().key)
 
-        viewModel.finishTodo("")
+        viewModel.finishTodo()
 
         assertEquals(original, viewModel.outline())
     }
 
     @Test
-    fun `Post & done waits for pictures still uploading, so the todo is never marked done with a comment missing one`() {
+    fun `Mark done in the log posts nothing, so pictures still uploading stay in the draft to be posted with the note being written`() {
         val viewModel = viewModel()
         viewModel.openComments(4)
         repository.gate = CompletableDeferred()
         viewModel.attachImage(byteArrayOf(1))
 
-        assertFalse(viewModel.finishTodo("Receipt"))
+        viewModel.finishTodo()
 
-        assertEquals(listOf("GET 4 timeline", "POST comment image"), repository.calls)
-        assertFalse(viewModel.state.value.outline[4]!!.completed)
+        assertTrue(viewModel.state.value.outline[4]!!.completed)
+        assertEquals(1, viewModel.comments().attachments.size)
+        repository.gate!!.complete(Unit)
+
+        assertTrue(repository.calls.none { it.startsWith("POST comment on") })
+        assertEquals(1, viewModel.comments().attachments.size)
+        assertEquals(0, viewModel.state.value.outline[4]!!.comments)
+    }
+
+    @Test
+    fun `a link the server cannot make a card for is marked so while the log is open, so its card stops waiting and shows the link itself`() {
+        val body = "https://example.com/a"
+        repository.timelines[4] = listOf(created, TimelineItem.Comment(9, body, at = POSTED))
+        repository.previewFailure = ApiException.NotFound(9)
+        val viewModel = viewModel()
+
+        viewModel.openComments(4)
+
+        assertEquals(setOf(9L to body), viewModel.comments().cardless)
+
+        repository.previewFailure = null
+        repository.previews[9] = LinkPreview(body, "A", null)
+        viewModel.closeComments()
+        viewModel.openComments(4)
+
+        assertEquals(emptySet<Pair<Long, String>>(), viewModel.comments().cardless)
+        assertEquals(LinkPreview(body, "A", null), viewModel.state.value.previews[9L to body])
     }
 
     @Test

@@ -159,6 +159,7 @@ data class CommentsState(
     val editing: Long? = null,
     val deleting: TimelineItem.Comment? = null,
     val finishing: Boolean = false,
+    val cardless: Set<Pair<Long, String>> = emptySet(),
     val attachments: List<Attachment> = emptyList(),
     val problem: String? = null,
 ) {
@@ -853,7 +854,9 @@ class TodoViewModel(
                     } catch (e: ApiException.NotSignedIn) {
                         fail(e, retry = null)
                         return@launch
-                    } catch (_: Exception) {}
+                    } catch (_: Exception) {
+                        if (image == null) updateComments { it.copy(cardless = it.cardless + key) }
+                    }
                 }
             }
     }
@@ -905,32 +908,30 @@ class TodoViewModel(
         return true
     }
 
-    fun finishTodo(body: String): Boolean {
+    fun finishTodo() {
         val state = current
-        val comments = state.comments ?: return false
-        val node = state.outline[comments.key] ?: return false
-        if (!state.loaded || comments.uploading) return false
+        val comments = state.comments ?: return
+        val node = state.outline[comments.key] ?: return
+        if (!state.loaded) return
         if (!node.completed && state.outline.openUnder(comments.key) > 0) {
             updateComments { it.copy(finishing = true) }
-            return false
+            return
         }
-        return finish(comments.key, body)
+        finish(comments.key)
     }
 
-    fun confirmFinish(body: String): Boolean {
-        val comments = current.comments?.takeIf { it.finishing } ?: return false
+    fun confirmFinish() {
+        val comments = current.comments?.takeIf { it.finishing } ?: return
         updateComments { it.copy(finishing = false) }
-        if (current.outline[comments.key]?.completed != false) return false
-        return finish(comments.key, body)
+        if (current.outline[comments.key]?.completed != false) return
+        finish(comments.key)
     }
 
     fun cancelFinish() = updateComments { it.copy(finishing = false) }
 
-    private fun finish(key: Long, body: String): Boolean {
-        val posted = postComment(body)
-        val node = current.outline[key] ?: return posted
+    private fun finish(key: Long) {
+        val node = current.outline[key] ?: return
         perform(Edit(listOf(Change.Complete(key, !node.completed)), null), null)
-        return posted
     }
 
     fun editComment(id: Long) = updateComments { it.copy(editing = id) }

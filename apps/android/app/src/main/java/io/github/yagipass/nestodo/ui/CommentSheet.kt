@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,15 +37,14 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -51,7 +52,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +94,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -107,7 +108,6 @@ import io.github.yagipass.nestodo.TodoUiState
 import io.github.yagipass.nestodo.TodoViewModel
 import io.github.yagipass.nestodo.data.commentImage
 import io.github.yagipass.nestodo.domain.Attachment
-import io.github.yagipass.nestodo.domain.Avatar
 import io.github.yagipass.nestodo.domain.COMMENT_IMAGE_EDGE
 import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.MAX_COMMENT_IMAGES
@@ -119,7 +119,10 @@ import io.github.yagipass.nestodo.domain.Via
 import io.github.yagipass.nestodo.domain.byDay
 import io.github.yagipass.nestodo.domain.imageCount
 import io.github.yagipass.nestodo.domain.linkLabel
+import io.github.yagipass.nestodo.domain.linkPath
+import io.github.yagipass.nestodo.domain.mayHaveLinkPreview
 import io.github.yagipass.nestodo.domain.nextMidnight
+import io.github.yagipass.nestodo.domain.soleLinkOf
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -206,13 +209,31 @@ internal fun CommentSheet(
     var viewing by remember { mutableStateOf<ByteArray?>(null) }
     val draft = remember { TextFieldState() }
     val log =
-        LogView(state.avatar, state.pictures, state.previews, viewModel, onOpenLink, expand) {
+        LogView(
+            state.pictures,
+            state.previews,
+            comments.cardless,
+            viewModel,
+            onOpenLink,
+            expand,
+        ) {
             viewing = it
         }
 
-    ModalBottomSheet(onDismissRequest = viewModel::closeComments, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = viewModel::closeComments,
+        sheetState = sheetState,
+        containerColor = colors.background,
+    ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight().inView(sheetState).imePadding()) {
-            Header(path, images, node.title, node.completed, node.comments) {
+            Header(
+                path,
+                images,
+                node.title,
+                node.completed,
+                enabled = state.loaded,
+                onCheck = viewModel::finishTodo,
+            ) {
                 scope
                     .launch { sheetState.hide() }
                     .invokeOnCompletion {
@@ -221,17 +242,14 @@ internal fun CommentSheet(
             }
             HorizontalDivider(color = colors.outlineVariant)
             Log(comments, log, Modifier.weight(1f))
-            HorizontalDivider(color = colors.outlineVariant)
-            Composer(comments, draft, state.loaded, viewModel, expand)
+            Composer(comments, draft, viewModel, expand)
         }
         comments.deleting?.let { DeleteCommentDialog(it, viewModel) }
         if (comments.finishing) {
             CompleteDialog(
                 state.outline,
                 comments.key,
-                onConfirm = {
-                    if (viewModel.confirmFinish(draft.text.toString())) draft.clearText()
-                },
+                onConfirm = viewModel::confirmFinish,
                 onDismiss = viewModel::cancelFinish,
             )
         }
@@ -248,7 +266,7 @@ private fun Modifier.inView(sheet: SheetState): Modifier = layout { measurable, 
 }
 
 @Composable
-private fun Crumbs(path: List<Crumb>, images: IconImages) {
+private fun Crumbs(path: List<Crumb>, images: IconImages, modifier: Modifier) {
     val style = MaterialTheme.typography.bodySmall
     val text = remember(path, images) { crumbText(path, images::draws) }
     val side = with(LocalDensity.current) { (style.fontSize * 1.3f).toDp() }
@@ -270,7 +288,7 @@ private fun Crumbs(path: List<Crumb>, images: IconImages) {
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         inlineContent = icons,
-        modifier = Modifier.padding(bottom = 4.dp),
+        modifier = modifier,
     )
 }
 
@@ -280,37 +298,32 @@ private fun Header(
     images: IconImages,
     title: String,
     done: Boolean,
-    count: Int,
+    enabled: Boolean,
+    onCheck: () -> Unit,
     onClose: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val name = title.ifEmpty { "Untitled" }
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 14.dp)) {
-        Column(Modifier.weight(1f).padding(top = 4.dp)) {
-            if (path.isNotEmpty()) Crumbs(path, images)
-            Text(
-                remember(name, colors.primary) { shownText(name, colors.primary) },
-                style = typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.onSurface,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                inlineContent = LinkIcon,
-            )
-            Row(
-                Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Tag(if (done) "Completed" else "Open", strong = done)
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, bottom = 4.dp)) {
+        Column(Modifier.weight(1f)) {
+            if (path.isNotEmpty()) {
+                Crumbs(path, images, Modifier.padding(start = 15.dp, top = 4.dp, bottom = 2.dp))
+            }
+            Row {
+                DoneToggle(done, enabled, onCheck)
                 Text(
-                    when (count) {
-                        0 -> "No comments yet"
-                        1 -> "1 comment"
-                        else -> "$count comments"
-                    },
-                    style = typography.labelMedium,
-                    color = colors.onSurfaceVariant,
+                    remember(name, colors.primary) { shownText(name, colors.primary) },
+                    style =
+                        typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration = if (done) TextDecoration.LineThrough else null,
+                        ),
+                    color = if (done) colors.onSurfaceVariant else colors.onSurface,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    inlineContent = LinkIcon,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 12.dp, end = 4.dp),
                 )
             }
         }
@@ -321,25 +334,37 @@ private fun Header(
 }
 
 @Composable
-private fun Tag(text: String, strong: Boolean = false) {
+private fun DoneToggle(done: Boolean, enabled: Boolean, onCheck: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = if (strong) colors.onPrimary else colors.primary,
-        modifier =
-            Modifier.background(
-                    if (strong) colors.primary else colors.secondaryContainer,
-                    RoundedCornerShape(6.dp),
+    val shape = RoundedCornerShape(6.dp)
+    IconToggleButton(checked = done, onCheckedChange = { onCheck() }, enabled = enabled) {
+        Box(
+            Modifier.alpha(if (enabled) 1f else 0.4f)
+                .size(18.dp)
+                .clip(shape)
+                .then(
+                    if (done) Modifier.background(colors.primary)
+                    else Modifier.border(2.dp, colors.onSurfaceVariant, shape)
                 )
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-    )
+                .semantics { contentDescription = "Done" },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done) {
+                Icon(
+                    NestodoIcons.Tick,
+                    contentDescription = null,
+                    tint = colors.onPrimary,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+        }
+    }
 }
 
 private class LogView(
-    val avatar: Avatar?,
     val pictures: Map<String, ByteArray>,
     val previews: Map<Pair<Long, String>, LinkPreview?>,
+    val cardless: Set<Pair<Long, String>>,
     val viewModel: TodoViewModel,
     val onOpenLink: (String) -> Unit,
     val onEditing: () -> Unit,
@@ -393,100 +418,105 @@ private fun Log(comments: CommentsState, view: LogView, modifier: Modifier) {
 
 @Composable
 private fun DateLine(label: String) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.onSurfaceVariant,
-        )
-        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
-    }
+    Text(
+        label,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+    )
 }
 
-private val RailAt = 17.dp
+private val NodeWidth = 12.dp
 
-private fun Modifier.rail(line: LogLine.Item, color: Color) = drawBehind {
-    val x = 14.dp.toPx()
-    val top = if (line.first) RailAt.toPx() else 0f
-    val bottom = if (line.last) RailAt.toPx() else size.height
+private val EventHeight = 20.dp
+
+private val MetaHeight = 36.dp
+
+private fun Modifier.rail(line: LogLine.Item, color: Color, at: Dp) = drawBehind {
+    val x = (NodeWidth / 2).toPx()
+    val top = if (line.first) at.toPx() else 0f
+    val bottom = if (line.last) at.toPx() else size.height
     if (bottom > top) drawLine(color, Offset(x, top), Offset(x, bottom), 2.dp.toPx())
 }
 
 @Composable
 private fun EventLine(event: TimelineItem.Event, line: LogLine.Item) {
     val colors = MaterialTheme.colorScheme
+    val log = LocalLogColors.current
     val (label, icon) =
         when (event.kind) {
-            TimelineItem.Event.Kind.Created -> "Created" to NestodoIcons.Add
+            TimelineItem.Event.Kind.Created -> "Created" to NestodoIcons.Plus
             TimelineItem.Event.Kind.Completed -> "Completed" to NestodoIcons.Tick
             TimelineItem.Event.Kind.Reopened -> "Reopened" to NestodoIcons.Reopen
         }
     val (fill, tint) =
         when (event.kind) {
-            TimelineItem.Event.Kind.Created -> colors.secondaryContainer to colors.primary
+            TimelineItem.Event.Kind.Created -> log.soft to colors.primary
             TimelineItem.Event.Kind.Completed -> colors.primary to colors.onPrimary
-            TimelineItem.Event.Kind.Reopened -> colors.surfaceContainerLow to colors.primary
+            TimelineItem.Event.Kind.Reopened -> colors.background to colors.primary
         }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 34.dp).rail(line, colors.secondaryContainer),
+        Modifier.fillMaxWidth().rail(line, log.soft, EventHeight / 2).padding(bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.padding(horizontal = 3.dp)
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(fill)
-                .then(
-                    if (event.kind == TimelineItem.Event.Kind.Reopened) {
-                        Modifier.border(2.dp, LocalGuideColor.current, CircleShape)
-                    } else {
-                        Modifier
-                    }
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(12.dp))
+        Box(Modifier.size(NodeWidth, EventHeight), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.requiredSize(16.dp)
+                    .clip(CircleShape)
+                    .background(fill)
+                    .then(
+                        if (event.kind == TimelineItem.Event.Kind.Reopened) {
+                            Modifier.border(1.5.dp, LocalGuideColor.current, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(10.dp))
+            }
         }
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(color = colors.onSurface, fontWeight = FontWeight.SemiBold)) {
                     append(label)
                 }
-                append(" at ${line.stamped.time}")
+                append(" · ${line.stamped.time}")
             },
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 20.sp),
             color = colors.onSurfaceVariant,
         )
     }
 }
 
 @Composable
-private fun Portrait(avatar: Avatar?, via: Via) {
+private fun CommentNode(via: Via) {
     val colors = MaterialTheme.colorScheme
-    val bot = via == Via.Mcp
-    Box(
-        Modifier.padding(top = 3.dp)
-            .size(28.dp)
-            .clip(CircleShape)
-            .background(if (bot) colors.surfaceContainerLow else colors.secondaryContainer)
-            .then(
-                if (bot) Modifier.border(1.5.dp, LocalGuideColor.current, CircleShape) else Modifier
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        CompositionLocalProvider(LocalContentColor provides colors.primary) {
-            if (bot) {
-                Icon(NestodoIcons.Bot, contentDescription = null, modifier = Modifier.size(16.dp))
-            } else {
-                AccountPicture(avatar, size = 28.dp, iconSize = 18.dp, contentDescription = null)
+    val log = LocalLogColors.current
+    Box(Modifier.size(NodeWidth, MetaHeight), contentAlignment = Alignment.Center) {
+        if (via == Via.Mcp) {
+            Box(
+                Modifier.requiredSize(20.dp)
+                    .clip(CircleShape)
+                    .background(colors.background)
+                    .border(1.5.dp, log.node, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    NestodoIcons.Bot,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(12.dp),
+                )
             }
+        } else {
+            Box(
+                Modifier.size(12.dp)
+                    .clip(CircleShape)
+                    .background(colors.background)
+                    .border(2.dp, log.node, CircleShape)
+            )
         }
     }
 }
@@ -500,18 +530,32 @@ private fun CommentLine(
 ) {
     val viewModel = view.viewModel
     val colors = MaterialTheme.colorScheme
+    val log = LocalLogColors.current
+    val mcp = comment.via == Via.Mcp
+    val key = comment.id to comment.body
+    val sole = remember(comment.body) { soleLinkOf(comment.body) }
     Row(
-        Modifier.fillMaxWidth().rail(line, colors.secondaryContainer),
+        Modifier.fillMaxWidth().rail(line, log.soft, MetaHeight / 2).padding(bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Portrait(view.avatar, comment.via)
-        Column(Modifier.weight(1f).padding(bottom = 14.dp)) {
+        CommentNode(comment.via)
+        Column(Modifier.weight(1f)) {
             Row(
-                Modifier.heightIn(min = 34.dp),
+                Modifier.heightIn(min = MetaHeight),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (comment.via == Via.Mcp) Tag("via MCP")
+                if (mcp) {
+                    Text(
+                        "via MCP",
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                        color = colors.primary,
+                    )
+                    Meta("·")
+                }
                 Meta(line.stamped.time + if (comment.editedAt != null) " (edited)" else "")
                 Spacer(Modifier.weight(1f))
                 if (!editing) {
@@ -539,12 +583,46 @@ private fun CommentLine(
                     }
                 }
             }
-            if (editing) {
-                CommentEditor(comment, viewModel, view.onEditing)
-            } else {
-                if (comment.body.isNotBlank()) MarkdownText(comment.body, view.onOpenLink)
-                view.previews[comment.id to comment.body]?.let { preview ->
-                    LinkCard(preview, preview.image?.let(view.pictures::get), view.onOpenLink)
+            when {
+                editing -> CommentEditor(comment, viewModel, view.onEditing)
+                sole != null -> {
+                    val preview = view.previews[key]
+                    LinkCard(
+                        preview?.url ?: sole,
+                        preview,
+                        preview?.image?.let(view.pictures::get),
+                        loading =
+                            key !in view.previews &&
+                                key !in view.cardless &&
+                                mayHaveLinkPreview(comment.body),
+                        view.onOpenLink,
+                    )
+                }
+                else -> {
+                    if (comment.body.isNotBlank()) {
+                        if (mcp) {
+                            Box(
+                                Modifier.padding(top = 2.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(log.fill)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                MarkdownText(comment.body, view.onOpenLink)
+                            }
+                        } else {
+                            MarkdownText(comment.body, view.onOpenLink)
+                        }
+                    }
+                    view.previews[key]?.let { preview ->
+                        LinkCard(
+                            preview.url,
+                            preview,
+                            preview.image?.let(view.pictures::get),
+                            loading = false,
+                            view.onOpenLink,
+                        )
+                    }
                 }
             }
             Pictures(comment.images.map { view.pictures[it.id] }, view.onOpenPicture)
@@ -554,14 +632,18 @@ private fun CommentLine(
 
 @Composable
 private fun PendingLine(pending: Pending, line: LogLine.Item, view: LogView) {
-    val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().rail(line, colors.secondaryContainer),
+        Modifier.fillMaxWidth()
+            .rail(line, LocalLogColors.current.soft, MetaHeight / 2)
+            .padding(bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.alpha(0.6f)) { Portrait(view.avatar, Via.App) }
-        Column(Modifier.weight(1f).padding(bottom = 14.dp).alpha(0.6f)) {
-            Row(Modifier.heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.alpha(0.6f)) { CommentNode(Via.App) }
+        Column(Modifier.weight(1f).alpha(0.6f)) {
+            Row(
+                Modifier.heightIn(min = MetaHeight),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Meta("Sending…")
             }
             if (pending.body.isNotBlank()) MarkdownText(pending.body, view.onOpenLink)
@@ -576,9 +658,22 @@ private val CardShape = RoundedCornerShape(10.dp)
 
 private val CardPictureShape = RoundedCornerShape(6.dp)
 
-private val CardPictureWidth = 96.dp
+private val CardPictureWidth = 64.dp
 
-private val CardPictureHeight = 64.dp
+private val CardPictureHeight = 40.dp
+
+private val ComposeShape = RoundedCornerShape(12.dp)
+
+internal data class CardText(val title: String?, val detail: String?)
+
+internal fun cardText(url: String, title: String?, loading: Boolean): CardText {
+    val host = linkLabel(url)
+    return when {
+        loading -> CardText(null, host)
+        title != null -> CardText(title, host)
+        else -> CardText(host, linkPath(url))
+    }
+}
 
 internal fun thumbnailWidth(height: Dp, pictureWidth: Int, pictureHeight: Int): Dp =
     (height * pictureWidth / pictureHeight).coerceAtLeast(48.dp)
@@ -597,6 +692,7 @@ private fun rememberPicture(bytes: ByteArray?, size: Dp): ImageBitmap? {
 private fun Thumbnail(
     bytes: ByteArray?,
     size: Dp,
+    fill: Color,
     modifier: Modifier = Modifier,
     keepShape: Boolean = false,
 ) {
@@ -608,7 +704,7 @@ private fun Thumbnail(
         modifier
             .size(width, size)
             .clip(PictureShape)
-            .background(colors.secondaryContainer)
+            .background(fill)
             .border(1.dp, colors.outlineVariant, PictureShape)
     ) {
         picture?.let {
@@ -623,21 +719,28 @@ private fun Thumbnail(
 }
 
 @Composable
-private fun LinkCard(preview: LinkPreview, picture: ByteArray?, onOpen: (String) -> Unit) {
+private fun LinkCard(
+    url: String,
+    preview: LinkPreview?,
+    picture: ByteArray?,
+    loading: Boolean,
+    onOpen: (String) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val text = cardText(url, preview?.title, loading)
     Row(
         Modifier.padding(top = 6.dp)
             .fillMaxWidth()
             .clip(CardShape)
             .background(colors.surfaceContainerLowest)
             .border(1.dp, colors.outlineVariant, CardShape)
-            .clickable(onClickLabel = "Open link") { onOpen(preview.url) }
-            .padding(6.dp),
+            .clickable(onClickLabel = "Open link") { onOpen(url) }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (preview.image != null) {
+        if (preview?.image != null) {
             val bitmap = rememberPicture(picture, CardPictureWidth)
             Box(
                 Modifier.size(CardPictureWidth, CardPictureHeight)
@@ -653,18 +756,36 @@ private fun LinkCard(preview: LinkPreview, picture: ByteArray?, onOpen: (String)
                     )
                 }
             }
+        } else {
+            Box(
+                Modifier.size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    NestodoIcons.Chain,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
-        Column(
-            Modifier.padding(start = 2.dp, top = 2.dp, end = 4.dp, bottom = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            preview.title?.let {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (text.title == null) {
+                Box(
+                    Modifier.padding(vertical = 4.dp)
+                        .fillMaxWidth(0.6f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(colors.outlineVariant)
+                )
+            } else {
                 Text(
-                    it,
+                    text.title,
                     style =
-                        typography.bodySmall.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
+                        typography.bodyMedium.copy(
+                            lineHeight = 20.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
                     color = colors.onSurface,
@@ -672,14 +793,22 @@ private fun LinkCard(preview: LinkPreview, picture: ByteArray?, onOpen: (String)
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                linkLabel(preview.url),
-                style = typography.bodySmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            text.detail?.let {
+                Text(
+                    it,
+                    style = typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
+        Icon(
+            NestodoIcons.Link,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -696,6 +825,7 @@ private fun Pictures(pictures: List<ByteArray?>, onOpen: (ByteArray) -> Unit) {
             Thumbnail(
                 bytes,
                 72.dp,
+                LocalLogColors.current.soft,
                 if (bytes == null) Modifier
                 else
                     Modifier.clickable(onClickLabel = label) { onOpen(bytes) }
@@ -745,7 +875,8 @@ private fun DraftPicture(attachment: Attachment, onRemove: () -> Unit) {
     Box {
         Thumbnail(
             attachment.bytes,
-            64.dp,
+            56.dp,
+            MaterialTheme.colorScheme.secondaryContainer,
             if (attachment.uploading) Modifier.alpha(0.4f) else Modifier,
         )
         if (attachment.uploading) {
@@ -786,7 +917,7 @@ private fun Meta(text: String) {
 @Composable
 private fun Notice(text: String, action: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 40.dp, top = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 24.dp, top = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -805,6 +936,7 @@ private fun CommentField(
     label: String,
     placeholder: String?,
     modifier: Modifier,
+    framed: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyMedium
@@ -822,14 +954,18 @@ private fun CommentField(
         cursorBrush = SolidColor(colors.primary),
         decorator = { inner ->
             Box(
-                Modifier.heightIn(min = 48.dp)
-                    .border(
-                        1.5.dp,
-                        if (focused) colors.primary else colors.outlineVariant,
-                        RoundedCornerShape(12.dp),
-                    )
-                    .background(colors.surfaceContainerLowest, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                if (framed) {
+                    Modifier.heightIn(min = 48.dp)
+                        .border(
+                            1.5.dp,
+                            if (focused) colors.primary else colors.outlineVariant,
+                            ComposeShape,
+                        )
+                        .background(colors.surfaceContainerLowest, ComposeShape)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                } else {
+                    Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)
+                },
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (placeholder != null && state.text.isEmpty()) {
@@ -849,12 +985,6 @@ internal fun isPostKey(
     alt: Boolean,
     hardware: Boolean,
 ) = enter && !shift && !alt && (hardware || ctrl || meta)
-
-internal fun doneLabel(done: Boolean, drafted: Boolean): String =
-    when {
-        drafted -> if (done) "Post & reopen" else "Post & done"
-        else -> if (done) "Reopen" else "Mark done"
-    }
 
 private fun submitKey(
     event: KeyEvent,
@@ -889,14 +1019,13 @@ private fun submitKey(
 private fun Composer(
     comments: CommentsState,
     draft: TextFieldState,
-    loaded: Boolean,
     viewModel: TodoViewModel,
     onFocused: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val drafted = draft.text.isNotBlank() || comments.attachments.isNotEmpty()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var focused by remember { mutableStateOf(false) }
     val pick =
         rememberLauncherForActivityResult(
             ActivityResultContracts.PickMultipleVisualMedia(MAX_COMMENT_IMAGES)
@@ -915,73 +1044,71 @@ private fun Composer(
         if (viewModel.postComment(draft.text.toString())) draft.clearText()
     }
 
-    fun finish() {
-        if (viewModel.finishTodo(draft.text.toString())) draft.clearText()
-    }
-
     Column(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
     ) {
-        if (comments.attachments.isNotEmpty()) {
-            Row(
-                Modifier.padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                comments.attachments.forEach { attachment ->
-                    DraftPicture(attachment) { viewModel.detachImage(attachment.key) }
+        Column(
+            Modifier.fillMaxWidth()
+                .border(
+                    1.5.dp,
+                    if (focused) colors.primary else colors.outlineVariant,
+                    ComposeShape,
+                )
+                .background(colors.surfaceContainerLowest, ComposeShape)
+        ) {
+            if (comments.attachments.isNotEmpty()) {
+                Row(
+                    Modifier.padding(start = 10.dp, top = 10.dp, end = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    comments.attachments.forEach { attachment ->
+                        DraftPicture(attachment) { viewModel.detachImage(attachment.key) }
+                    }
                 }
             }
-        }
-        CommentField(
-            draft,
-            label = "Add a comment",
-            placeholder = "Add to the log…",
-            modifier =
-                Modifier.fillMaxWidth()
-                    .onFocusChanged { if (it.isFocused) onFocused() }
-                    .onPreviewKeyEvent { submitKey(it, draft, ::post) },
-        )
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(
-                onClick = {
-                    pick.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            CommentField(
+                draft,
+                label = "Add a comment",
+                placeholder = "Add to the log…",
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .onFocusChanged {
+                            focused = it.isFocused
+                            if (it.isFocused) onFocused()
+                        }
+                        .onPreviewKeyEvent { submitKey(it, draft, ::post) },
+                framed = false,
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = {
+                        pick.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    enabled = comments.attachments.size < MAX_COMMENT_IMAGES,
+                    colors =
+                        IconButtonDefaults.iconButtonColors(contentColor = colors.onSurfaceVariant),
+                ) {
+                    Icon(NestodoIcons.Image, contentDescription = "Add images")
+                }
+                Spacer(Modifier.weight(1f))
+                FilledIconButton(
+                    onClick = ::post,
+                    enabled = comments.canPost(draft.text.toString()),
+                    shape = CircleShape,
+                ) {
+                    Icon(
+                        NestodoIcons.Send,
+                        contentDescription = "Post",
+                        modifier = Modifier.size(20.dp),
                     )
-                },
-                enabled = comments.attachments.size < MAX_COMMENT_IMAGES,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(NestodoIcons.Image, contentDescription = "Add images")
-            }
-            Spacer(Modifier.weight(1f))
-            FilledTonalButton(
-                onClick = ::finish,
-                enabled = loaded && !comments.uploading,
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-            ) {
-                Icon(
-                    if (comments.done) NestodoIcons.Reopen else NestodoIcons.Completed,
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize),
-                )
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(doneLabel(comments.done, drafted))
-            }
-            FilledIconButton(
-                onClick = ::post,
-                enabled = comments.canPost(draft.text.toString()),
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-            ) {
-                Icon(
-                    NestodoIcons.Send,
-                    contentDescription = "Post",
-                    modifier = Modifier.size(22.dp),
-                )
+                }
             }
         }
         comments.problem?.let {

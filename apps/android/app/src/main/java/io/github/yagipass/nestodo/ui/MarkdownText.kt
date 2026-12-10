@@ -100,7 +100,7 @@ private fun AnnotatedString.Builder.styled(
 @Composable
 private fun Styled(children: List<Inline>, style: TextStyle, onOpenLink: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val look = Look(link = colors.primary, code = colors.secondaryContainer)
+    val look = Look(link = colors.primary, code = LocalLogColors.current.soft)
     val text =
         remember(children, look, onOpenLink) {
             buildAnnotatedString { styled(children, look, onOpenLink) }
@@ -145,7 +145,7 @@ private fun Blocks(
                             modifier =
                                 Modifier.fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(colors.secondaryContainer)
+                                    .background(LocalLogColors.current.soft)
                                     .horizontalScroll(rememberScrollState())
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
