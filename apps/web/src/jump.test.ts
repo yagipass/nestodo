@@ -7,6 +7,7 @@ import {
   marked,
   phraseOf,
   recentGroups,
+  statusOf,
   whenOf,
   type Recent,
 } from "./jump";
@@ -271,5 +272,26 @@ describe("revealing a todo", () => {
       true,
       false,
     ]);
+  });
+
+  it("says the comments could not be searched instead of No matches, so being offline does not read as the todo not existing", () => {
+    const loaded = { loaded: true, failed: false };
+
+    expect(statusOf("dentist", 0, loaded, { hits: null })).toBe("Couldn't search comments.");
+    expect(statusOf("dentist", 2, loaded, { hits: null })).toBe("Couldn't search comments.");
+    expect(statusOf("dentist", 0, loaded, { hits: [] })).toBe("No matches.");
+    expect(statusOf("dentist", 1, loaded, { hits: [] })).toBeNull();
+  });
+
+  it("waits for the comment search before saying No matches, so a todo found only by its comments is not ruled out early", () => {
+    expect(statusOf("dentist", 0, { loaded: true, failed: false }, null)).toBeNull();
+  });
+
+  it("says recent work could not be loaded only when there is no earlier list to show", () => {
+    expect(statusOf("", 0, { loaded: false, failed: true }, null)).toBe(
+      "Couldn't load recent work.",
+    );
+    expect(statusOf("", 3, { loaded: true, failed: true }, null)).toBeNull();
+    expect(statusOf("", 0, { loaded: false, failed: false }, null)).toBeNull();
   });
 });

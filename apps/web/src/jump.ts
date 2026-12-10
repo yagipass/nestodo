@@ -214,3 +214,15 @@ export function expandTo(outline: Outline, key: string): Change | null {
 export function hiddenAsDone(outline: Outline, key: string) {
   return [...ancestorsOf(outline, key), key].some((at) => outline[at].done);
 }
+
+export function statusOf(
+  query: string,
+  shown: number,
+  recent: { loaded: boolean; failed: boolean },
+  comments: { hits: readonly CommentHit[] | null } | null,
+): string | null {
+  if (query === "") return !recent.loaded && recent.failed ? "Couldn't load recent work." : null;
+  if (comments === null) return null;
+  if (comments.hits === null) return "Couldn't search comments.";
+  return shown === 0 ? "No matches." : null;
+}

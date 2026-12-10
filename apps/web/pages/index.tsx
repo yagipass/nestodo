@@ -24,6 +24,7 @@ import {
   phraseOf,
   recentByKey,
   recentGroups,
+  statusOf,
   wordsOf,
   type CommentHit,
   type Recent,
@@ -309,12 +310,14 @@ function JumpDialog({
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [recent, setRecent] = useState(() => lastRecent);
   const [recentFailed, setRecentFailed] = useState(false);
-  const [comments, setComments] = useState<{ query: string; hits: CommentHit[] } | null>(null);
+  const [comments, setComments] = useState<{ query: string; hits: CommentHit[] | null } | null>(
+    null,
+  );
   const text = query.trim();
   const words = wordsOf(text);
   const above = new Map(placed(outline).map(({ key, ancestors }) => [key, ancestors]));
   const byKey = recentByKey(recent ?? [], keyOf);
-  const answered = comments?.query === text ? comments.hits : null;
+  const answered = comments?.query === text ? comments : null;
   const sections: { label: string; options: JumpOption[] }[] =
     text === ""
       ? recentGroups(recent ?? [], keyOf, outline, onlyOpen, now).map(({ label, rows }) => ({
@@ -338,7 +341,7 @@ function JumpDialog({
           },
           {
             label: "Comments",
-            options: (answered ?? [])
+            options: (answered?.hits ?? [])
               .flatMap(({ id, comment }) => {
                 const key = keyOf(id);
                 if (key === null || !outline[key]) return [];
@@ -356,14 +359,12 @@ function JumpDialog({
         ].filter((section) => section.options.length > 0);
   const options = sections.flatMap((section) => section.options);
   const selected = options[Math.min(active, options.length - 1)];
-  const status =
-    text === ""
-      ? recent === null && recentFailed
-        ? "Couldn't load recent work."
-        : null
-      : options.length === 0 && answered !== null
-        ? "No matches."
-        : null;
+  const status = statusOf(
+    text,
+    options.length,
+    { loaded: recent !== null, failed: recentFailed },
+    answered,
+  );
 
   useLayoutEffect(() => dialog.current?.showModal(), []);
 
@@ -393,7 +394,7 @@ function JumpDialog({
           if (!gone) setComments({ query: text, hits });
         },
         () => {
-          if (!gone) setComments({ query: text, hits: [] });
+          if (!gone) setComments({ query: text, hits: null });
         },
       );
     }, COMMENT_SEARCH_DELAY);
