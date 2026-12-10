@@ -16,6 +16,7 @@ nix profile install github:yagipass/nestodo#nestodo
 export NESTODO_BASE_URL=https://nestodo.example.com  # your server, which --base-url also sets
 nestodo login                         # sign in with your browser (once)
 nestodo list [ID] [-d N] [--active] [--json]
+nestodo recent [-n N] [--json]        # the todos worked on last, newest first
 nestodo add "Buy milk" [-p ID | --after ID] [--icon 🥛]
 nestodo mv 7 8 --to 3                 # or --after ID to put them right after a todo
 nestodo indent 7                      # nest under the todo above

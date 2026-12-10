@@ -143,9 +143,9 @@ private fun dayLabel(date: LocalDate, today: LocalDate): String =
         else -> OTHER_YEAR.format(date)
     }
 
-private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
-private val THIS_YEAR = DateTimeFormatter.ofPattern("MMM d", Locale.US)
-private val OTHER_YEAR = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+internal val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+internal val THIS_YEAR = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+internal val OTHER_YEAR = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
 internal object InstantText : KSerializer<Instant> {
     override val descriptor = PrimitiveSerialDescriptor("Instant", PrimitiveKind.STRING)

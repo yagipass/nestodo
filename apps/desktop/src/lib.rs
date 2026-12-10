@@ -3,6 +3,7 @@ pub mod api;
 pub mod error;
 pub mod http;
 pub mod icon;
+pub mod jump;
 pub mod markdown;
 pub mod outline;
 pub mod prefs;

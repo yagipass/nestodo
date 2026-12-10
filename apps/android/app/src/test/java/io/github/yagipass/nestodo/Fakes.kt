@@ -16,6 +16,7 @@ import io.github.yagipass.nestodo.data.Settings
 import io.github.yagipass.nestodo.data.TodoRepository
 import io.github.yagipass.nestodo.domain.Analytics
 import io.github.yagipass.nestodo.domain.Appearance
+import io.github.yagipass.nestodo.domain.CommentHit
 import io.github.yagipass.nestodo.domain.CommentImage
 import io.github.yagipass.nestodo.domain.Day
 import io.github.yagipass.nestodo.domain.ImageIcon
@@ -23,6 +24,7 @@ import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.MyIcons
 import io.github.yagipass.nestodo.domain.Outline
 import io.github.yagipass.nestodo.domain.Profile
+import io.github.yagipass.nestodo.domain.Recent
 import io.github.yagipass.nestodo.domain.TimelineItem
 import io.github.yagipass.nestodo.domain.Todo
 import io.github.yagipass.nestodo.domain.Webhook
@@ -62,6 +64,9 @@ class FakeRepository(var todos: List<Todo>) : TodoRepository {
     val previewImages = mutableMapOf<String, ByteArray>()
     var previewFailure: Exception? = null
     var previewGate: CompletableDeferred<Unit>? = null
+    var recent = listOf<Recent>()
+    var recentFailure: Exception? = null
+    val commentHits = mutableMapOf<String, List<CommentHit>>()
     private var nextImage = 1
     private var nextId = 100L
     private var nextComment = 500L
@@ -225,6 +230,17 @@ class FakeRepository(var todos: List<Todo>) : TodoRepository {
     override suspend fun stats(timeZone: String): List<Day> {
         answer("GET stats in $timeZone")
         return days
+    }
+
+    override suspend fun recent(): List<Recent> {
+        answer("GET recent")
+        recentFailure?.let { throw it }
+        return recent
+    }
+
+    override suspend fun searchComments(query: String): List<CommentHit> {
+        answer("GET comments matching \"$query\"")
+        return commentHits[query].orEmpty()
     }
 
     override suspend fun webhooks(): Webhooks {

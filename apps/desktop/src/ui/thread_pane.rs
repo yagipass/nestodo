@@ -322,7 +322,7 @@ impl OutlineView {
         cx.notify();
     }
 
-    fn show_thread(&mut self, key: &str, cx: &mut Context<Self>) {
+    pub(super) fn show_thread(&mut self, key: &str, cx: &mut Context<Self>) {
         if self.thread.as_ref().is_some_and(|thread| thread.key == key) {
             return;
         }
@@ -1104,17 +1104,7 @@ impl OutlineView {
         cx.notify();
     }
 
-    fn path_of(&self, key: &str) -> Vec<Key> {
-        let mut path = Vec::new();
-        let mut current = parent_of(&self.outline, key);
-        while let Some(parent) = current.filter(|parent| parent != ROOT) {
-            current = parent_of(&self.outline, &parent);
-            path.insert(0, parent);
-        }
-        path
-    }
-
-    fn crumbs(&self, path: &[Key], colors: &Theme) -> Div {
+    fn crumbs(&self, path: &[Key], colors: &Theme, cx: &mut Context<Self>) -> Div {
         let last = path.len().saturating_sub(1);
         div()
             .flex()
@@ -1136,22 +1126,42 @@ impl OutlineView {
                     .and_then(|value| todo_icon(value, 13., false, &self.icons));
                 let icon_key = key.clone();
                 let name_key = key.clone();
+                let target = key.clone();
+                let hover = colors.hover_on_bg;
+                let pressed = colors.hover_strong_on_bg;
                 div()
                     .flex()
                     .items_center()
                     .min_w_0()
-                    .children(glyph.map(|glyph| {
-                        div()
-                            .debug_selector(move || format!("crumb-icon-{icon_key}"))
-                            .flex_none()
-                            .mr(px(3.))
-                            .child(glyph)
-                    }))
                     .child(
                         div()
-                            .debug_selector(move || format!("crumb-{name_key}"))
+                            .id(SharedString::from(format!("crumb-link-{key}")))
+                            .flex()
+                            .items_center()
                             .min_w_0()
-                            .child(self.name_of(key)),
+                            .px(px(3.))
+                            .mx(px(-3.))
+                            .rounded(px(5.))
+                            .cursor_pointer()
+                            .hover(move |style| style.bg(hover))
+                            .active(move |style| style.bg(pressed))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                let before = this.focused(cx);
+                                this.jump_to(&target, before, window, cx);
+                            }))
+                            .children(glyph.map(|glyph| {
+                                div()
+                                    .debug_selector(move || format!("crumb-icon-{icon_key}"))
+                                    .flex_none()
+                                    .mr(px(3.))
+                                    .child(glyph)
+                            }))
+                            .child(
+                                div()
+                                    .debug_selector(move || format!("crumb-{name_key}"))
+                                    .min_w_0()
+                                    .child(self.name_of(key)),
+                            ),
                     )
                     .when(index < last, |crumb| {
                         crumb.child(div().flex_none().ml(px(4.)).child("\u{203a}"))
@@ -2043,7 +2053,7 @@ impl OutlineView {
         let load_failed = thread.load_failed && !loaded;
         let editable = !self.sync.failed;
         let font = window.text_style().font();
-        let path = self.path_of(&key);
+        let path = ancestors(&self.outline, &key);
         let title = if item.title.is_empty() {
             "Untitled".to_owned()
         } else {
@@ -2094,7 +2104,7 @@ impl OutlineView {
                     .flex()
                     .flex_col()
                     .when(!path.is_empty(), |heading| {
-                        heading.child(self.crumbs(&path, &colors))
+                        heading.child(self.crumbs(&path, &colors, cx))
                     })
                     .child(
                         div().flex().items_start().gap(px(8.)).child(check).child(

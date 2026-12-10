@@ -1,7 +1,9 @@
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::title::query_tokens;
 use crate::todos::{MAX_DEPTH, MAX_TITLE_LENGTH, utf16_len};
 use crate::wire::Todo;
 
@@ -598,36 +600,18 @@ pub fn move_by(outline: &Outline, key: &str, step: isize, shown: &HashSet<Key>) 
     })
 }
 
-struct DestinationSearch<'a> {
-    outline: &'a Outline,
-    key: &'a str,
-    show_done: bool,
-    q: String,
-    height: usize,
-    found: Vec<Destination>,
-}
-
-impl DestinationSearch<'_> {
-    fn walk(&mut self, parent: &str, path: &[String]) {
-        let outline = self.outline;
-        for child in &outline.item(parent).children {
-            let Item { title, done, .. } = outline.item(child);
-            if child == self.key
-                || (!self.show_done && *done)
-                || path.len() + 1 + self.height > MAX_DEPTH
-            {
-                continue;
-            }
-            if !title.trim().is_empty() && title.to_lowercase().contains(&self.q) {
-                self.found.push(Destination {
-                    key: child.clone(),
-                    title: title.clone(),
-                    path: path.to_vec(),
-                });
-            }
-            let mut below = path.to_vec();
-            below.push(title.clone());
-            self.walk(child, &below);
+fn walk_paths(
+    outline: &Outline,
+    parent: &str,
+    path: &mut Vec<String>,
+    visit: &mut impl FnMut(&Key, &Item, &[String]) -> bool,
+) {
+    for child in &outline.item(parent).children {
+        let item = outline.item(child);
+        if visit(child, item, path) {
+            path.push(item.title.clone());
+            walk_paths(outline, child, path, visit);
+            path.pop();
         }
     }
 }
@@ -639,16 +623,110 @@ pub fn destinations(
     show_done: bool,
     query: &str,
 ) -> Vec<Destination> {
-    let mut search = DestinationSearch {
-        outline,
-        key,
-        show_done,
-        q: query.trim().to_lowercase(),
-        height: height_of(outline, key),
-        found: Vec::new(),
-    };
-    search.walk(ROOT, &[]);
-    search.found
+    let q = query.trim().to_lowercase();
+    let height = height_of(outline, key);
+    let mut found = Vec::new();
+    walk_paths(outline, ROOT, &mut Vec::new(), &mut |child, item, path| {
+        if child == key || (!show_done && item.done) || path.len() + 1 + height > MAX_DEPTH {
+            return false;
+        }
+        if !item.title.trim().is_empty() && item.title.to_lowercase().contains(&q) {
+            found.push(Destination {
+                key: child.clone(),
+                title: item.title.clone(),
+                path: path.to_vec(),
+            });
+        }
+        true
+    });
+    found
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub key: Key,
+    pub title: String,
+    pub path: Vec<String>,
+    pub done: bool,
+}
+
+#[must_use]
+pub fn find_todos(outline: &Outline, query: &str, recent: &HashMap<Key, usize>) -> Vec<Found> {
+    let words = query_tokens(query);
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    walk_paths(outline, ROOT, &mut Vec::new(), &mut |key, item, path| {
+        let title = item.title.to_lowercase();
+        let above: Vec<String> = path.iter().map(|title| title.to_lowercase()).collect();
+        let in_title = words.iter().filter(|word| title.contains(*word)).count();
+        let everywhere = words.iter().all(|word| {
+            title.contains(word) || above.iter().any(|ancestor| ancestor.contains(word))
+        });
+        if everywhere {
+            let rank = recent.get(key).copied().unwrap_or(usize::MAX);
+            found.push((
+                (item.done, Reverse(in_title), rank, found.len()),
+                Found {
+                    key: key.clone(),
+                    title: item.title.clone(),
+                    path: path.to_vec(),
+                    done: item.done,
+                },
+            ));
+        }
+        true
+    });
+    found.sort_by_key(|(order, _)| *order);
+    found.into_iter().map(|(_, found)| found).collect()
+}
+
+#[must_use]
+pub fn ancestors(outline: &Outline, key: &str) -> Vec<Key> {
+    let mut path = Vec::new();
+    let mut current = parent_of(outline, key);
+    while let Some(parent) = current.filter(|parent| parent != ROOT) {
+        current = parent_of(outline, &parent);
+        path.insert(0, parent);
+    }
+    path
+}
+
+#[must_use]
+pub fn expand_to(outline: &Outline, key: &str) -> Option<Change> {
+    let folded: Vec<Key> = ancestors(outline, key)
+        .into_iter()
+        .filter(|ancestor| outline.item(ancestor).collapsed)
+        .collect();
+    if folded.is_empty() {
+        return None;
+    }
+    let mut next = outline.clone();
+    let ops = folded
+        .into_iter()
+        .map(|ancestor| {
+            next.item_mut(&ancestor).collapsed = false;
+            Op::Update {
+                key: ancestor,
+                completed: None,
+                collapsed: Some(false),
+            }
+        })
+        .collect();
+    Some(Change {
+        outline: next,
+        ops,
+        focus: None,
+    })
+}
+
+#[must_use]
+pub fn hidden_by_done(outline: &Outline, key: &str) -> bool {
+    outline.item(key).done
+        || ancestors(outline, key)
+            .iter()
+            .any(|ancestor| outline.item(ancestor).done)
 }
 
 #[must_use]
@@ -1676,6 +1754,162 @@ mod tests {
                 destinations(&outline, "t3", true, ""),
                 [to("t2", "under blank", &[" "])]
             );
+        }
+    }
+
+    mod find_todos {
+        use super::*;
+
+        fn house() -> Outline {
+            outline_of(&[
+                todo(1, "Home", None).folded(),
+                todo(2, "Pets", Some(1)).folded(),
+                todo(3, "Mike", Some(2)),
+                todo(4, "Vet visit", Some(3)).done(),
+                todo(5, "Buy cat food", Some(3)),
+                todo(6, "Work", None),
+                todo(7, "Pets at the office", Some(6)),
+            ])
+        }
+
+        fn found(outline: &Outline, query: &str, recent: &[&str]) -> Vec<Key> {
+            let recent = recent
+                .iter()
+                .enumerate()
+                .map(|(rank, &key)| (key.to_owned(), rank))
+                .collect();
+            find_todos(outline, query, &recent)
+                .into_iter()
+                .map(|found| found.key)
+                .collect()
+        }
+
+        #[test]
+        fn finds_every_todo_including_ones_under_collapsed_parents_and_completed_ones_since_the_point_is_to_reach_what_is_out_of_sight()
+         {
+            assert_eq!(found(&house(), "vet", &[]), ["t4"]);
+            assert_eq!(found(&house(), "CAT", &[]), ["t5"]);
+        }
+
+        #[test]
+        fn matches_each_word_in_the_title_or_any_parent_so_a_leaf_can_be_found_by_where_it_lives() {
+            assert_eq!(found(&house(), "mike food", &[]), ["t5"]);
+            assert_eq!(found(&house(), "home vet", &[]), ["t4"]);
+            assert_eq!(found(&house(), "office mike", &[]), [] as [Key; 0]);
+        }
+
+        #[test]
+        fn gives_each_todo_the_titles_above_it_so_todos_with_the_same_name_can_be_told_apart() {
+            let found = find_todos(&house(), "vet", &HashMap::new());
+            assert_eq!(
+                found,
+                [Found {
+                    key: "t4".to_owned(),
+                    title: "Vet visit".to_owned(),
+                    path: vec!["Home".to_owned(), "Pets".to_owned(), "Mike".to_owned()],
+                    done: true,
+                }]
+            );
+        }
+
+        #[test]
+        fn puts_open_todos_before_completed_ones_because_unfinished_work_is_what_is_usually_looked_for()
+         {
+            let outline = outline_of(&[todo(1, "pay rent", None).done(), todo(2, "pay tax", None)]);
+            assert_eq!(found(&outline, "pay", &["t1"]), ["t2", "t1"]);
+        }
+
+        #[test]
+        fn puts_todos_named_by_more_of_the_words_first_so_a_parents_name_does_not_bury_the_todo_itself()
+         {
+            assert_eq!(found(&house(), "pets", &[]), ["t2", "t7", "t3", "t5", "t4"]);
+        }
+
+        #[test]
+        fn then_puts_recently_touched_todos_first_in_the_order_of_the_recent_work_list_and_the_rest_in_outline_order()
+         {
+            let outline = outline_of(&[
+                todo(1, "call mom", None),
+                todo(2, "call dentist", None),
+                todo(3, "call bank", None),
+                todo(4, "call plumber", None),
+            ]);
+            assert_eq!(
+                found(&outline, "call", &["t3", "t2"]),
+                ["t3", "t2", "t1", "t4"]
+            );
+        }
+
+        #[test]
+        fn finds_nothing_for_a_blank_query_because_the_dialog_shows_recent_work_then() {
+            assert_eq!(found(&house(), "  ", &[]), [] as [Key; 0]);
+        }
+    }
+
+    mod jump_reveal {
+        use super::*;
+
+        fn house() -> Outline {
+            outline_of(&[
+                todo(1, "Home", None).folded(),
+                todo(2, "Pets", Some(1)),
+                todo(3, "Mike", Some(2)).folded(),
+                todo(4, "Vet visit", Some(3)),
+                todo(5, "Work", None).folded(),
+                todo(6, "Report", Some(5)),
+            ])
+        }
+
+        #[test]
+        fn lists_the_ancestors_from_the_top_so_the_trail_reads_like_the_outline() {
+            assert_eq!(ancestors(&house(), "t4"), ["t1", "t2", "t3"]);
+            assert_eq!(ancestors(&house(), "t1"), [] as [Key; 0]);
+        }
+
+        #[test]
+        fn expands_only_the_collapsed_ancestors_with_the_same_update_a_manual_expand_sends_so_it_syncs()
+         {
+            let change = expand_to(&house(), "t4").unwrap();
+            assert_eq!(
+                change.ops,
+                [
+                    update_op("t1", None, Some(false)),
+                    update_op("t3", None, Some(false)),
+                ]
+            );
+            assert_eq!(
+                row_keys(&change.outline, true),
+                ["t1", "t2", "t3", "t4", "t5"]
+            );
+        }
+
+        #[test]
+        fn expanding_is_undone_in_one_step_that_folds_every_opened_parent_again() {
+            let before = house();
+            let change = expand_to(&before, "t4").unwrap();
+            let undone = apply_ops(&change.outline, &undo_for(&before, &change.ops));
+            assert!(same_outline(&undone, &before));
+        }
+
+        #[test]
+        fn changes_nothing_when_the_todo_is_already_in_sight() {
+            assert_eq!(expand_to(&house(), "t5"), None);
+            let opened = expand_to(&house(), "t4").unwrap().outline;
+            assert_eq!(expand_to(&opened, "t4"), None);
+        }
+
+        #[test]
+        fn a_todo_is_hidden_by_completion_when_it_or_any_parent_is_completed_so_show_completed_is_turned_on_only_then()
+         {
+            let outline = outline_of(&[
+                todo(1, "trip", None).done(),
+                todo(2, "socks", Some(1)).done(),
+                todo(3, "home", None),
+                todo(4, "rent", Some(3)),
+            ]);
+            assert!(hidden_by_done(&outline, "t2"));
+            assert!(hidden_by_done(&outline, "t1"));
+            assert!(!hidden_by_done(&outline, "t4"));
         }
     }
 

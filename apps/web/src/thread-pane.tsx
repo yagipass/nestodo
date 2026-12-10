@@ -73,6 +73,7 @@ type Props = {
   ) => void;
   onCount: (key: string, delta: number) => void;
   onCheck: (key: string) => void;
+  onCrumb: (key: string) => void;
   onBack: () => void;
   onClose: () => void;
 };
@@ -424,6 +425,7 @@ export function ThreadPane({
   onAttached,
   onCount,
   onCheck,
+  onCrumb,
   onBack,
   onClose,
 }: Props) {
@@ -710,8 +712,10 @@ export function ThreadPane({
               {path.map((crumb, index) => (
                 <Fragment key={crumb.key}>
                   {index > 0 && " › "}
-                  {crumb.icon && <span className="thread-path-icon">{crumb.icon}</span>}
-                  {crumb.title}
+                  <button type="button" className="thread-crumb" onClick={() => onCrumb(crumb.key)}>
+                    {crumb.icon && <span className="thread-path-icon">{crumb.icon}</span>}
+                    {crumb.title}
+                  </button>
                 </Fragment>
               ))}
             </p>

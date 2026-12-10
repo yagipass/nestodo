@@ -34,6 +34,7 @@ import io.github.yagipass.nestodo.domain.Change
 import io.github.yagipass.nestodo.domain.Day
 import io.github.yagipass.nestodo.domain.Edit
 import io.github.yagipass.nestodo.domain.Entry
+import io.github.yagipass.nestodo.domain.Found
 import io.github.yagipass.nestodo.domain.ImageIcon
 import io.github.yagipass.nestodo.domain.LinkPreview
 import io.github.yagipass.nestodo.domain.MAX_COMMENT_IMAGES
@@ -44,6 +45,7 @@ import io.github.yagipass.nestodo.domain.Outline
 import io.github.yagipass.nestodo.domain.OutlineRow
 import io.github.yagipass.nestodo.domain.Pending
 import io.github.yagipass.nestodo.domain.Profile
+import io.github.yagipass.nestodo.domain.Recent
 import io.github.yagipass.nestodo.domain.TimelineItem
 import io.github.yagipass.nestodo.domain.Todo
 import io.github.yagipass.nestodo.domain.Viewport
@@ -54,7 +56,9 @@ import io.github.yagipass.nestodo.domain.append
 import io.github.yagipass.nestodo.domain.delete
 import io.github.yagipass.nestodo.domain.deleteBackward
 import io.github.yagipass.nestodo.domain.enter
+import io.github.yagipass.nestodo.domain.expandTo
 import io.github.yagipass.nestodo.domain.iconName
+import io.github.yagipass.nestodo.domain.inCompleted
 import io.github.yagipass.nestodo.domain.indent
 import io.github.yagipass.nestodo.domain.isIcon
 import io.github.yagipass.nestodo.domain.keeping
@@ -211,6 +215,15 @@ sealed interface IconView {
 
 data class ChoosingIcon(val key: Long, val returnTo: Caret?, val view: IconView = IconView.Grid())
 
+data class JumpState(
+    val recent: List<Recent>? = null,
+    val recentFailed: Boolean = false,
+    val onlyOpen: Boolean = false,
+    val found: Found? = null,
+)
+
+data class Reveal(val key: Long, val serial: Long)
+
 data class TodoUiState(
     val auth: AuthState = AuthState.Checking,
     val loginError: String? = null,
@@ -233,6 +246,8 @@ data class TodoUiState(
     val completing: Caret? = null,
     val signingOut: Boolean = false,
     val choosingIcon: ChoosingIcon? = null,
+    val jumping: JumpState? = null,
+    val reveal: Reveal? = null,
     val comments: CommentsState? = null,
     val pictures: Map<String, ByteArray> = emptyMap(),
     val previews: Map<Pair<Long, String>, LinkPreview?> = emptyMap(),
@@ -301,6 +316,10 @@ class TodoViewModel(
         data object LoadIconImages : Task
 
         data class SaveIcon(val request: Long, val call: IconCall) : Task
+
+        data class LoadRecent(val request: Long) : Task
+
+        data class SearchComments(val request: Long, val query: String) : Task
     }
 
     private sealed interface IconCall {
@@ -381,6 +400,12 @@ class TodoViewModel(
     private var settingsRequest = 0L
     private var commentsRequest = 0L
     private var iconRequest = 0L
+    private var recentRequest = 0L
+    private var searchRequest = 0L
+    private var searchJob: Job? = null
+    private var searched = ""
+    private var lastRecent: List<Recent>? = null
+    private var reveals = 0L
 
     init {
         viewModelScope.launch {
@@ -1226,6 +1251,63 @@ class TodoViewModel(
         _state.update { it.copy(showCompleted = shown) }
     }
 
+    fun openJump() {
+        if (!current.loaded) return
+        searchJob?.cancel()
+        searched = ""
+        recentRequest += 1
+        _state.update { it.copy(jumping = JumpState(recent = lastRecent)) }
+        enqueue(Task.LoadRecent(recentRequest))
+    }
+
+    fun closeJump() {
+        searchJob?.cancel()
+        searchRequest += 1
+        _state.update { it.copy(jumping = null) }
+    }
+
+    fun showOnlyOpen(onlyOpen: Boolean) = updateJump { it.copy(onlyOpen = onlyOpen) }
+
+    fun searchComments(query: String) {
+        val text = query.trim()
+        if (current.jumping == null || text == searched) return
+        searched = text
+        searchJob?.cancel()
+        searchRequest += 1
+        if (text.isEmpty()) {
+            updateJump { it.copy(found = null) }
+            return
+        }
+        val request = searchRequest
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DELAY)
+            enqueue(Task.SearchComments(request, text))
+        }
+    }
+
+    fun jumpTo(key: Long) {
+        val state = current
+        if (!state.loaded || key !in state.outline) return
+        closeJump()
+        state.outline.expandTo(key)?.let { edit ->
+            perform(edit, state.editing?.let { Caret(it, cursor) })
+        }
+        if (!current.showCompleted && current.outline.inCompleted(key)) toggleShowCompleted()
+        reveals += 1
+        _state.update { it.copy(reveal = Reveal(key, reveals)) }
+        openComments(key)
+    }
+
+    fun revealShown(reveal: Reveal) {
+        _state.update { if (it.reveal == reveal) it.copy(reveal = null) else it }
+    }
+
+    private fun updateJump(change: (JumpState) -> JumpState) {
+        _state.update { state -> state.jumping?.let { state.copy(jumping = change(it)) } ?: state }
+    }
+
+    private fun keysOf(): Map<Long, Long> = serverIds.entries.associate { (key, id) -> id to key }
+
     fun setAppearance(appearance: Appearance) {
         _state.update { it.copy(appearance = appearance) }
         viewModelScope.launch { settings.setAppearance(appearance) }
@@ -1494,7 +1576,9 @@ class TodoViewModel(
                             queued.task is Task.LoadComments ||
                             queued.task is Task.LoadIcons ||
                             queued.task is Task.LoadIconImages ||
-                            queued.task is Task.SaveIcon
+                            queued.task is Task.SaveIcon ||
+                            queued.task is Task.LoadRecent ||
+                            queued.task is Task.SearchComments
                     ) {
                         execute(repository, queued.task)
                     }
@@ -1520,6 +1604,8 @@ class TodoViewModel(
         tasks = null
         connected = null
         commentWork.cancelChildren()
+        searchJob?.cancel()
+        lastRecent = null
         discardPending()
         clearHistory()
         serverIds.clear()
@@ -1601,6 +1687,22 @@ class TodoViewModel(
                 try {
                     repository.deleteComment(task.id)
                 } catch (_: ApiException.NotFound) {}
+            is Task.LoadRecent -> {
+                val keys = keysOf()
+                val recent = repository.recent().map { it.copy(id = keys[it.id] ?: it.id) }
+                lastRecent = recent
+                if (task.request == recentRequest) {
+                    updateJump { it.copy(recent = recent, recentFailed = false) }
+                }
+            }
+            is Task.SearchComments -> {
+                if (task.request != searchRequest) return
+                val hits = repository.searchComments(task.query)
+                if (task.request != searchRequest) return
+                val keys = keysOf()
+                val found = Found(task.query, hits.map { it.copy(id = keys[it.id] ?: it.id) })
+                updateJump { it.copy(found = found) }
+            }
         }
     }
 
@@ -1847,6 +1949,16 @@ class TodoViewModel(
             else showComments(task.request) { it.copy(failed = true) }
             return
         }
+        if (task is Task.LoadRecent || task is Task.SearchComments) {
+            when {
+                error is ApiException.NotSignedIn -> fail(error, retry = null)
+                task is Task.LoadRecent && task.request == recentRequest ->
+                    updateJump { it.copy(recentFailed = true) }
+                task is Task.SearchComments && task.request == searchRequest ->
+                    updateJump { it.copy(found = Found(task.query, emptyList(), failed = true)) }
+            }
+            return
+        }
         discardPending()
         clearHistory()
         _state.update { it.copy(canUndo = false) }
@@ -1943,6 +2055,7 @@ class TodoViewModel(
         private const val UNREADABLE_IMAGE = "The image could not be read."
         private val TYPING_DELAY = 500.milliseconds
         private val TYPING_PAUSE = 1.seconds
+        private val SEARCH_DELAY = 250.milliseconds
 
         fun factory(context: Context): ViewModelProvider.Factory {
             val appContext = context.applicationContext

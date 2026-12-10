@@ -57,6 +57,7 @@ const SHORTCUTS: { name: string; shortcuts: Shortcut[] }[] = [
       ["Previous / next item", "↑ / ↓"],
       ["Previous / next item", "Ctrl P / Ctrl N"],
       ["Show / hide completed", "Ctrl/⌘ O"],
+      ["Jump to a todo", "Ctrl/⌘ K"],
       ["Search", "/", "outside an item"],
       ["Next / previous match", "Enter / ⇧ Enter", "in search"],
     ],

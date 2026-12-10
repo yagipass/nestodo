@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -14,9 +15,24 @@ import { base64Of, squareImageFrom } from "../src/avatar-image";
 import { Icon } from "../src/icons";
 import { IMAGE_ICON_SIZE, nameFromFile, type ImageIcon } from "../src/image-icons";
 import type { Props } from "./index.server";
+import {
+  excerpt,
+  expandTo,
+  findTodos,
+  hiddenAsDone,
+  marked,
+  phraseOf,
+  recentByKey,
+  recentGroups,
+  statusOf,
+  wordsOf,
+  type CommentHit,
+  type Recent,
+} from "../src/jump";
 import { problemOf } from "../src/problem";
 import {
   ROOT,
+  ancestorsOf,
   append,
   caretIn,
   destinations,
@@ -30,7 +46,7 @@ import {
   nextHit,
   openUnder,
   outdent,
-  parentOf,
+  placed,
   remove,
   rename,
   sameOutline,
@@ -59,6 +75,11 @@ import { UndoHistory } from "../src/undo";
 
 const NO_ATTACHMENTS: readonly Attachment[] = [];
 const UNDO_OFFER_TIME = 10_000;
+const FLASH_TIME = 1200;
+const COMMENT_SEARCH_DELAY = 250;
+const MAX_COMMENT_HITS = 5;
+
+let lastRecent: Recent[] | null = null;
 
 function send(method: string, path: string, body?: unknown) {
   return fetch(path, {
@@ -80,6 +101,19 @@ async function latestTodos() {
 async function latestImages() {
   const res = await send("GET", "/api/v1/icons");
   return res.ok ? ((await res.json()) as { icons: ImageIcon[] }).icons : null;
+}
+
+async function loadRecent() {
+  const res = await send("GET", "/api/v1/recent");
+  if (!res.ok) throw new Error(`recent work failed with ${res.status}`);
+  lastRecent = ((await res.json()) as { items: Recent[] }).items;
+  return lastRecent;
+}
+
+async function commentsMatching(query: string) {
+  const res = await send("GET", `/api/v1/search?q=${encodeURIComponent(query)}`);
+  if (!res.ok) throw new Error(`comment search failed with ${res.status}`);
+  return ((await res.json()) as { todos: CommentHit[] }).todos;
 }
 
 function caretAt(mirror: Element, x: number, title: string) {
@@ -235,6 +269,297 @@ function MovePicker({
       ) : (
         <p className="move-to-empty">No matches.</p>
       )}
+    </dialog>
+  );
+}
+
+function Marked({ text, words }: { text: string; words: readonly string[] }) {
+  if (text === "") return "Untitled";
+  return marked(text, words).map((part, index) => (
+    <span key={index} className={part.match ? "match" : undefined}>
+      {part.text}
+    </span>
+  ));
+}
+
+type JumpOption = {
+  id: string;
+  key: string;
+  ancestors: readonly string[];
+  recent?: Recent;
+  note?: string;
+};
+
+function JumpDialog({
+  outline,
+  keyOf,
+  onJump,
+  onClose,
+}: {
+  outline: Outline;
+  keyOf: (id: number) => string | null;
+  onJump: (key: string) => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const backdrop = useBackdropClose();
+  const [now] = useState(() => new Date());
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const [recent, setRecent] = useState(() => lastRecent);
+  const [recentFailed, setRecentFailed] = useState(false);
+  const [comments, setComments] = useState<{ query: string; hits: CommentHit[] | null } | null>(
+    null,
+  );
+  const text = query.trim();
+  const words = wordsOf(text);
+  const above = new Map(placed(outline).map(({ key, ancestors }) => [key, ancestors]));
+  const byKey = recentByKey(recent ?? [], keyOf);
+  const answered = comments?.query === text ? comments : null;
+  const sections: { label: string; options: JumpOption[] }[] =
+    text === ""
+      ? recentGroups(recent ?? [], keyOf, outline, onlyOpen, now).map(({ label, rows }) => ({
+          label,
+          options: rows.map(({ key, item }) => ({
+            id: `jump-recent-${key}`,
+            key,
+            ancestors: above.get(key) ?? [],
+            recent: item,
+          })),
+        }))
+      : [
+          {
+            label: "Todos",
+            options: findTodos(outline, text, [...byKey.keys()]).map(({ key, ancestors }) => ({
+              id: `jump-todo-${key}`,
+              key,
+              ancestors,
+              recent: byKey.get(key),
+            })),
+          },
+          {
+            label: "Comments",
+            options: (answered?.hits ?? [])
+              .flatMap(({ id, comment }) => {
+                const key = keyOf(id);
+                if (key === null || !outline[key]) return [];
+                return [
+                  {
+                    id: `jump-comment-${key}`,
+                    key,
+                    ancestors: above.get(key) ?? [],
+                    note: excerpt(comment, text),
+                  },
+                ];
+              })
+              .slice(0, MAX_COMMENT_HITS),
+          },
+        ].filter((section) => section.options.length > 0);
+  const options = sections.flatMap((section) => section.options);
+  const selected = options[Math.min(active, options.length - 1)];
+  const status = statusOf(
+    text,
+    options.length,
+    { loaded: recent !== null, failed: recentFailed },
+    answered,
+  );
+
+  useLayoutEffect(() => dialog.current?.showModal(), []);
+
+  useEffect(() => {
+    let gone = false;
+    loadRecent().then(
+      (items) => {
+        if (gone) return;
+        setRecent(items);
+        setRecentFailed(false);
+      },
+      () => {
+        if (!gone) setRecentFailed(true);
+      },
+    );
+    return () => {
+      gone = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (text === "") return;
+    let gone = false;
+    const timer = setTimeout(() => {
+      commentsMatching(text).then(
+        (hits) => {
+          if (!gone) setComments({ query: text, hits });
+        },
+        () => {
+          if (!gone) setComments({ query: text, hits: null });
+        },
+      );
+    }, COMMENT_SEARCH_DELAY);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [text]);
+
+  useLayoutEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [selected?.id]);
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (composingKey(event.nativeEvent)) return;
+    const step = arrowStep(event);
+    if (step !== 0) {
+      event.preventDefault();
+      if (selected)
+        setActive(Math.max(0, Math.min(options.length - 1, options.indexOf(selected) + step)));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (selected) onJump(selected.key);
+    }
+  }
+
+  function show(open: boolean) {
+    setOnlyOpen(open);
+    setActive(0);
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="jump"
+      aria-label="Jump to a todo"
+      onClose={onClose}
+      {...backdrop}
+    >
+      <label className="search">
+        <Icon name="filter" size={18} />
+        <input
+          role="combobox"
+          aria-label="Jump to a todo"
+          aria-expanded="true"
+          aria-controls="jump-options"
+          aria-autocomplete="list"
+          aria-activedescendant={selected?.id}
+          placeholder="Jump to a todo…"
+          value={query}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onKeyDown}
+        />
+      </label>
+      {text === "" && (
+        <div className="jump-head">
+          <h2>Recent</h2>
+          <div className="jump-filter" role="group" aria-label="Show">
+            <button
+              type="button"
+              aria-pressed={!onlyOpen}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => show(false)}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              aria-pressed={onlyOpen}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => show(true)}
+            >
+              Open
+            </button>
+          </div>
+        </div>
+      )}
+      <div
+        ref={list}
+        id="jump-options"
+        className="jump-list"
+        role="listbox"
+        aria-label={text === "" ? "Recent" : "Matches"}
+        aria-busy={text === "" ? recent === null && !recentFailed : answered === null}
+      >
+        {sections.map((section, index) => (
+          <div key={section.label} role="group" aria-labelledby={`jump-section-${index}`}>
+            <p id={`jump-section-${index}`} className="jump-section" role="presentation">
+              {section.label}
+            </p>
+            {section.options.map((option) => {
+              const item = outline[option.key];
+              return (
+                <div
+                  key={option.id}
+                  id={option.id}
+                  className="jump-option"
+                  role="option"
+                  aria-selected={option === selected}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => onJump(option.key)}
+                >
+                  <span className="jump-mark" aria-hidden="true">
+                    {item.done ? (
+                      <span className="jump-done">
+                        <Icon name="tick" size={10} strokeWidth={3.6} />
+                      </span>
+                    ) : (
+                      <span className="jump-dot" />
+                    )}
+                  </span>
+                  <span className="jump-text">
+                    <span className={item.done ? "jump-title done" : "jump-title"}>
+                      {item.done && <span className="sr-only">Completed: </span>}
+                      <Marked text={item.title} words={words} />
+                    </span>
+                    {option.ancestors.length > 0 && (
+                      <span className="jump-path">
+                        {option.ancestors.map((ancestor, at) => (
+                          <Fragment key={ancestor}>
+                            {at > 0 && " › "}
+                            <Marked text={outline[ancestor].title} words={words} />
+                          </Fragment>
+                        ))}
+                      </span>
+                    )}
+                    {option.note !== undefined && (
+                      <span className="jump-note">
+                        <Marked text={option.note} words={words} />
+                      </span>
+                    )}
+                  </span>
+                  {option.recent && (
+                    <span className="jump-when">
+                      {option.recent.via === "mcp" && <Icon name="bot" size={14} />}
+                      {phraseOf(option.recent, now, text !== "")}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {status && <p className="jump-status">{status}</p>}
+      <p className="jump-keys">
+        <span>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd>
+          to choose
+        </span>
+        <span>
+          <kbd>Enter</kbd>
+          to open
+        </span>
+        <span>
+          <kbd>Esc</kbd>
+          to close
+        </span>
+      </p>
     </dialog>
   );
 }
@@ -771,6 +1096,8 @@ export default function OutlinePage({
   const [picking, setPicking] = useState<Focus | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [undoOffer, setUndoOffer] = useState<{ key: string; outline: Outline } | null>(null);
+  const [jumping, setJumping] = useState(false);
+  const [flash, setFlash] = useState<string | null>(null);
   const [sync] = useState(
     () =>
       new Sync(
@@ -789,6 +1116,8 @@ export default function OutlinePage({
   const reloading = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
+  const jumpFrom = useRef<{ focus?: Focus; restore: () => void } | null>(null);
+  const centering = useRef<string | null>(null);
 
   if (undoOffer && !sameOutline(outline, undoOffer.outline)) setUndoOffer(null);
 
@@ -841,6 +1170,12 @@ export default function OutlinePage({
     return () => clearTimeout(timer);
   }, [undoOffer]);
 
+  useEffect(() => {
+    if (flash === null) return;
+    const timer = setTimeout(() => setFlash(null), FLASH_TIME);
+    return () => clearTimeout(timer);
+  }, [flash]);
+
   function fresh() {
     counter.current += 1;
     return `new${counter.current}`;
@@ -865,6 +1200,13 @@ export default function OutlinePage({
     if (!focus) return;
     pendingFocus.current = null;
     focusRow(focus);
+  });
+
+  useLayoutEffect(() => {
+    const key = centering.current;
+    if (key === null) return;
+    centering.current = null;
+    inputs.current.get(key)?.closest("li")?.scrollIntoView({ block: "center" });
   });
 
   function apply(change: Change | null, focus?: Focus, before = focused()) {
@@ -932,6 +1274,44 @@ export default function OutlinePage({
     focusRow({ key: found, pos: outline[found].title.toLowerCase().indexOf(text.toLowerCase()) });
   }
 
+  function openJump() {
+    const element = document.activeElement;
+    const field =
+      element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+        ? element
+        : null;
+    const start = field?.selectionStart ?? null;
+    const end = field?.selectionEnd ?? null;
+    jumpFrom.current = {
+      focus: focused(),
+      restore: () => {
+        if (!(element instanceof HTMLElement) || !element.isConnected) return;
+        element.focus();
+        if (field && start !== null && end !== null) field.setSelectionRange(start, end);
+      },
+    };
+    setJumping(true);
+  }
+
+  function closeJump() {
+    setJumping(false);
+    jumpFrom.current?.restore();
+  }
+
+  function jumpTo(key: string, before = focused()) {
+    if (!outline[key]) return;
+    if (flash === key) flushSync(() => setFlash(null));
+    setJumping(false);
+    const expanded = expandTo(outline, key);
+    if (expanded) apply(expanded, undefined, before);
+    if (!showDone && hiddenAsDone(outline, key)) toggleShowDone();
+    setThread(key);
+    setThreadFocus(null);
+    setFlash(key);
+    pendingFocus.current = { key, pos: -1 };
+    centering.current = key;
+  }
+
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.altKey || composingKey(event)) return;
@@ -943,6 +1323,15 @@ export default function OutlinePage({
       ) {
         event.preventDefault();
         if (!inDialog) toggleShowDone();
+        return;
+      }
+      if (
+        (event.key === "k" || event.key === "K") &&
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey
+      ) {
+        event.preventDefault();
+        if (!inDialog) openJump();
         return;
       }
       if (
@@ -1162,21 +1551,15 @@ export default function OutlinePage({
     );
   }
 
-  function pathOf(key: string) {
-    const path: Crumb[] = [];
-    for (
-      let parent = parentOf(outline, key);
-      parent !== null && parent !== ROOT;
-      parent = parentOf(outline, parent)
-    ) {
+  function pathOf(key: string): Crumb[] {
+    return ancestorsOf(outline, key).map((parent) => {
       const icon = shownIcon(outline[parent].icon, images);
-      path.unshift({
+      return {
         key: parent,
         title: outline[parent].title || "Untitled",
         icon: icon && <TodoIconGlyph icon={icon} />,
-      });
-    }
-    return path;
+      };
+    });
   }
 
   function onPointerDown(event: PointerEvent<HTMLInputElement>, title: string) {
@@ -1265,6 +1648,23 @@ export default function OutlinePage({
     <>
       <AppHeader>
         <div className="outline-tools">
+          <button
+            type="button"
+            className="jump-button"
+            aria-label="Jump to a todo"
+            aria-keyshortcuts="Control+K Meta+K"
+            data-tip="Jump to a todo (Ctrl/⌘ K)"
+            onClick={openJump}
+          >
+            <Icon name="jump" size={18} />
+            <span className="jump-button-label" aria-hidden="true">
+              Jump to a todo…
+            </span>
+            <span className="jump-button-keys" aria-hidden="true">
+              <kbd>Ctrl/⌘</kbd>
+              <kbd>K</kbd>
+            </span>
+          </button>
           {searching ? (
             <label
               className="search"
@@ -1389,6 +1789,7 @@ export default function OutlinePage({
                   icon !== null && "with-icon",
                   thread === row.key && "threaded",
                   at >= 0 && current === row.key && "current-match",
+                  flash === row.key && "flash",
                 ]
                   .filter(Boolean)
                   .join(" ")}
@@ -1573,11 +1974,20 @@ export default function OutlinePage({
           onAttached={editAttachments}
           onCount={countComments}
           onCheck={check}
+          onCrumb={(key) => jumpTo(key)}
           onBack={() => focusRow({ key: thread, pos: -1 })}
           onClose={() => {
             setThread(null);
             focusRow({ key: thread, pos: -1 });
           }}
+        />
+      )}
+      {jumping && (
+        <JumpDialog
+          outline={outline}
+          keyOf={(id) => sync.keyOf(id)}
+          onJump={(key) => jumpTo(key, jumpFrom.current?.focus)}
+          onClose={closeJump}
         />
       )}
       {moving && outline[moving.key] && (

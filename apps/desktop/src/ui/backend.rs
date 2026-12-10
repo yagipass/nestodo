@@ -1,6 +1,7 @@
 use nestodo_desktop::api::{Client, StatsResponse};
 use nestodo_desktop::error::Error;
 use nestodo_desktop::icon::ImageIcon;
+use nestodo_desktop::jump::{CommentHit, Recent};
 use nestodo_desktop::profile::Profile;
 use nestodo_desktop::thread::{CommentImage, LinkPreview, TimelineItem};
 use nestodo_desktop::webhook::{Analytics, WebhookEdit, Webhooks};
@@ -10,6 +11,8 @@ pub trait Backend: Send + Sync + 'static {
     fn list(&self) -> Result<Vec<Todo>, Error>;
     fn request(&self, request: &Request) -> Result<Reply, Error>;
     fn timeline(&self, id: u64) -> Result<Vec<TimelineItem>, Error>;
+    fn recent(&self) -> Result<Vec<Recent>, Error>;
+    fn search_comments(&self, query: &str) -> Result<Vec<CommentHit>, Error>;
     fn stats(&self, time_zone: &str) -> Result<StatsResponse, Error>;
     fn webhooks(&self) -> Result<Webhooks, Error>;
     fn save_webhook(&self, edit: &WebhookEdit) -> Result<Webhooks, Error>;
@@ -43,6 +46,14 @@ impl Backend for Client {
 
     fn timeline(&self, id: u64) -> Result<Vec<TimelineItem>, Error> {
         Client::timeline(self, id)
+    }
+
+    fn recent(&self) -> Result<Vec<Recent>, Error> {
+        Client::recent(self)
+    }
+
+    fn search_comments(&self, query: &str) -> Result<Vec<CommentHit>, Error> {
+        Client::search_comments(self, query)
     }
 
     fn stats(&self, time_zone: &str) -> Result<StatsResponse, Error> {

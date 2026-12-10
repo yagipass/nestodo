@@ -72,3 +72,9 @@ export const commentImageInput = z.object({ image: base64Image(MAX_COMMENT_IMAGE
 export const commentIdParams = z.object({ id: z.coerce.number().int().positive() });
 
 export const searchQuery = z.object({ q: z.string().default("") });
+
+export const MAX_RECENT = 200;
+
+export const recentQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(MAX_RECENT).default(50),
+});

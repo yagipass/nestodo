@@ -11,8 +11,16 @@ import { isTimeZone } from "./stats";
 import { listImageIcons } from "./image-icon-service";
 import { activityOf } from "./stats-service";
 import { inUtc } from "./time";
-import { commentBody, createTodoBody, patchTodoBody } from "./todo-schemas";
-import { addComment, createTodo, getTodo, listTodos, timelineOf, updateTodo } from "./todo-service";
+import { commentBody, createTodoBody, MAX_RECENT, patchTodoBody } from "./todo-schemas";
+import {
+  addComment,
+  createTodo,
+  getTodo,
+  listTodos,
+  recentOf,
+  timelineOf,
+  updateTodo,
+} from "./todo-service";
 import { KEEP_COMPLETED_DAYS, MAX_COMMENT_LENGTH, MAX_DEPTH, MAX_TITLE_LENGTH } from "./todos";
 
 const notFound = { error: "not_found", message: "Todo not found" };
@@ -26,6 +34,21 @@ const ICON_FORMAT =
   "One emoji shown before the title, such as 🛒, or image:<id> for one of the member's own images that list_icons shows, rather than putting it in the title";
 
 const id = z.number().int().positive().describe("The todo's id, as list_todos shows it");
+
+const RECENT_BY_DEFAULT = 20;
+
+type Titled = { parentId: number | null; title: string };
+
+function pathOf(todos: ReadonlyMap<number, Titled>, parentId: number | null) {
+  const path: string[] = [];
+  for (let current = parentId; current !== null;) {
+    const parent = todos.get(current);
+    if (!parent) break;
+    path.unshift(parent.title);
+    current = parent.parentId;
+  }
+  return path;
+}
 
 function withUtcTimes<T extends { completedAt: string | null; createdAt: string }>(todo: T): T {
   return {
@@ -174,6 +197,37 @@ export function nestodoMcpServer(userId: string) {
             items: items.map((item) => (item.type === "comment" ? withImageCount(item) : item)),
           })
         : refuse(notFound);
+    },
+  );
+
+  server.registerTool(
+    "list_recent",
+    {
+      title: "List recent work",
+      description:
+        "List the todos the member worked on last, newest first, each once at the last thing done to it, so you can pick up where the member left off or say what they did today. path is the titles of the todos it is nested under, from the top level down. kind is created when it was added, renamed when its title was changed later, completed or reopened, commented when a comment was added to its work log, or comment_edited when one was changed. at is when, in UTC as ISO 8601. via is mcp for a comment an assistant wrote with add_comment, app for the member's own, and null for the other kinds. Deleted todos and the completed todos list_todos no longer shows are left out.",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_RECENT)
+          .default(RECENT_BY_DEFAULT)
+          .describe(`How many todos to list, from 1 to ${MAX_RECENT}`),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ limit }) => {
+      const [recent, todos] = await Promise.all([recentOf(userId, limit), listTodos(userId)]);
+      const byId = new Map(todos.map((todo) => [todo.id, todo]));
+      return reply({
+        items: recent.flatMap(({ id, kind, at, via }) => {
+          const todo = byId.get(id);
+          return todo
+            ? [{ id, title: todo.title, path: pathOf(byId, todo.parentId), kind, at, via }]
+            : [];
+        }),
+      });
     },
   );
 

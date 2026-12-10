@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use nestodo_desktop::api::StatsResponse;
 use nestodo_desktop::error::Error;
 use nestodo_desktop::icon::{ImageIcon, image_id};
+use nestodo_desktop::jump::{CommentHit, Recent};
 use nestodo_desktop::profile::Profile;
 use nestodo_desktop::thread::{CommentImage, LinkPreview, Timeline, TimelineItem};
 use nestodo_desktop::webhook::{Analytics, WebhookEdit, Webhooks};
@@ -141,6 +142,11 @@ struct State {
     failing_link_previews: bool,
     link_preview_asks: Vec<u64>,
     page_picture_downloads: usize,
+    recent: Vec<Recent>,
+    failing_recent: Option<u16>,
+    recent_asks: usize,
+    searches: Vec<String>,
+    failing_comment_search: Option<u16>,
 }
 
 impl State {
@@ -418,6 +424,27 @@ impl FakeServer {
 
     pub fn fail_timelines(&self, failing: bool) {
         self.state.lock().unwrap().failing_timelines = failing;
+    }
+
+    pub fn with_recent(self, recent: Vec<Recent>) -> Self {
+        self.state.lock().unwrap().recent = recent;
+        self
+    }
+
+    pub fn fail_recent(&self, status: u16) {
+        self.state.lock().unwrap().failing_recent = Some(status);
+    }
+
+    pub fn recent_asks(&self) -> usize {
+        self.state.lock().unwrap().recent_asks
+    }
+
+    pub fn searches(&self) -> Vec<String> {
+        self.state.lock().unwrap().searches.clone()
+    }
+
+    pub fn fail_comment_search(&self, status: u16) {
+        self.state.lock().unwrap().failing_comment_search = Some(status);
     }
 
     pub fn fail_link_previews(&self, failing: bool) {
@@ -835,6 +862,52 @@ impl Backend for FakeServer {
         let timeline: Timeline = serde_json::from_value(json!({ "items": items }))
             .map_err(|error| Error::Invalid(error.to_string()))?;
         Ok(timeline.items)
+    }
+
+    fn recent(&self) -> Result<Vec<Recent>, Error> {
+        let mut state = self.state.lock().unwrap();
+        if state.signed_out {
+            return Err(Error::NotSignedIn);
+        }
+        state.recent_asks += 1;
+        if let Some(status) = state.failing_recent {
+            return Err(Error::Server {
+                status,
+                message: "failing".into(),
+            });
+        }
+        Ok(state.recent.clone())
+    }
+
+    fn search_comments(&self, query: &str) -> Result<Vec<CommentHit>, Error> {
+        let mut state = self.state.lock().unwrap();
+        if state.signed_out {
+            return Err(Error::NotSignedIn);
+        }
+        state.searches.push(query.to_string());
+        if let Some(status) = state.failing_comment_search {
+            return Err(Error::Server {
+                status,
+                message: "failing".into(),
+            });
+        }
+        let wanted = query.trim().to_lowercase();
+        if wanted.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut found: Vec<CommentHit> = Vec::new();
+        for comment in &state.comments {
+            if comment.body.to_lowercase().contains(&wanted)
+                && !found.iter().any(|hit| hit.id == comment.todo)
+            {
+                found.push(CommentHit {
+                    id: comment.todo,
+                    comment: comment.body.clone(),
+                });
+            }
+        }
+        found.sort_by_key(|hit| hit.id);
+        Ok(found)
     }
 
     fn stats(&self, time_zone: &str) -> Result<StatsResponse, Error> {

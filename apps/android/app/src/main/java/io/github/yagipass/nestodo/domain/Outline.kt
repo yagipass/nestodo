@@ -98,6 +98,9 @@ data class Outline(val nodes: Map<Long, Node> = emptyMap(), val roots: List<Long
 
     fun depth(key: Long): Int = generateSequence(nodes[key]) { it.parent?.let(nodes::get) }.count()
 
+    fun ancestors(key: Long): List<Long> =
+        generateSequence(nodes[key]?.parent) { nodes[it]?.parent }.toList().asReversed()
+
     fun height(key: Long): Int = 1 + (nodes[key]?.children.orEmpty().maxOfOrNull(::height) ?: 0)
 
     fun rows(viewport: Viewport): List<OutlineRow> = buildList {

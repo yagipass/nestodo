@@ -1,5 +1,6 @@
 use crate::outline::caret_in;
 use std::fmt::Write;
+use std::ops::Range;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
@@ -265,6 +266,40 @@ pub fn highlighted(text: &str, query: &str) -> Vec<Part> {
         &mut parts,
     );
     parts
+}
+
+#[must_use]
+pub fn query_tokens(query: &str) -> Vec<String> {
+    query.split_whitespace().map(str::to_lowercase).collect()
+}
+
+#[must_use]
+pub fn marks(text: &str, needles: &[String]) -> Vec<Range<usize>> {
+    let lowered = Lowered::new(text);
+    let mut found: Vec<Range<usize>> = Vec::new();
+    for needle in needles {
+        let q = needle.to_lowercase();
+        if q.is_empty() {
+            continue;
+        }
+        let mut from = 0;
+        while let Some((start, end)) = lowered.find(&q, from) {
+            if end <= start {
+                break;
+            }
+            found.push(start..end);
+            from = end;
+        }
+    }
+    found.sort_by_key(|range| range.start);
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(found.len());
+    for range in found {
+        match merged.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => merged.push(range),
+        }
+    }
+    merged
 }
 
 #[must_use]
@@ -666,6 +701,46 @@ mod tests {
                     ("参照", Some("match"))
                 ]
             );
+        }
+    }
+
+    mod marks {
+        use super::*;
+
+        fn marked<'a>(text: &'a str, query: &str) -> Vec<&'a str> {
+            marks(text, &query_tokens(query))
+                .into_iter()
+                .map(|range| &text[range])
+                .collect()
+        }
+
+        #[test]
+        fn splits_the_query_into_lower_cased_words_so_each_can_be_found_on_its_own() {
+            assert_eq!(
+                query_tokens("  Vet\u{3000}MIKE \n"),
+                ["vet".to_owned(), "mike".to_owned()]
+            );
+            assert_eq!(query_tokens("   "), [] as [String; 0]);
+        }
+
+        #[test]
+        fn marks_every_occurrence_of_every_word_so_the_reason_a_todo_matched_is_visible() {
+            assert_eq!(
+                marked("Mike's vet, then Mike's food", "mike VET"),
+                ["Mike", "vet", "Mike"]
+            );
+        }
+
+        #[test]
+        fn joins_overlapping_words_into_one_mark_so_the_highlight_is_not_drawn_twice() {
+            assert_eq!(marked("Groceries", "groc ocer"), ["Grocer"]);
+        }
+
+        #[test]
+        fn maps_marks_back_to_the_original_text_when_lower_casing_changes_the_length_of_letters_before_them()
+         {
+            assert_eq!(marked("İİ ab İstanbul ab", "AB"), ["ab", "ab"]);
+            assert_eq!(marked("年末の大掃除", "大掃除"), ["大掃除"]);
         }
     }
 }

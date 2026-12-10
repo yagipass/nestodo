@@ -18,6 +18,7 @@ export const todos = sqliteTable(
     updatedAt: text("updated_at")
       .notNull()
       .default(sql`(datetime('now'))`),
+    titleEditedAt: text("title_edited_at"),
   },
   (table) => [index("todos_user_id_idx").on(table.userId)],
 );
@@ -101,6 +102,7 @@ export const trashedTodos = sqliteTable(
     completedAt: text("completed_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
+    titleEditedAt: text("title_edited_at"),
     trashedAt: text("trashed_at")
       .notNull()
       .default(sql`(datetime('now'))`),

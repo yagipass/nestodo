@@ -34,6 +34,13 @@ export type TimelineItem =
   | { type: "event"; kind: "created" | "completed" | "reopened"; at: string }
   | ({ type: "comment" } & Comment);
 
+export type RecentItem = {
+  id: number;
+  kind: "created" | "renamed" | "completed" | "reopened" | "commented" | "comment_edited";
+  at: string;
+  via: "app" | "mcp" | null;
+};
+
 export type Day = { date: string; added: number; completed: number; open: number };
 
 export type ArchivedTodo = {
@@ -169,6 +176,31 @@ export function storedObjectKeys(prefix: string) {
         database.close();
       }
     });
+}
+
+export function setTimeDirectly(
+  table: "todos" | "todo_comments",
+  column: "created_at" | "title_edited_at" | "edited_at",
+  id: number,
+  time: string,
+) {
+  const database = localDatabase({ readOnly: false });
+  try {
+    database.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`).run(time, id);
+  } finally {
+    database.close();
+  }
+}
+
+export function setEventTimeDirectly(todoId: number, kind: "completed" | "reopened", time: string) {
+  const database = localDatabase({ readOnly: false });
+  try {
+    database
+      .prepare("UPDATE todo_events SET at = ? WHERE todo_id = ? AND kind = ?")
+      .run(time, todoId, kind);
+  } finally {
+    database.close();
+  }
 }
 
 export function trashedTodoIds(email: string) {
@@ -376,6 +408,12 @@ export class Session {
     const res = await this.request(`/api/v1/search?q=${encodeURIComponent(query)}`);
     expect(res.status).toBe(200);
     return (await json<{ todos: { id: number; comment: string }[] }>(res)).todos;
+  }
+
+  async recent(limit?: number): Promise<RecentItem[]> {
+    const res = await this.request(`/api/v1/recent${limit === undefined ? "" : `?limit=${limit}`}`);
+    expect(res.status).toBe(200);
+    return (await json<{ items: RecentItem[] }>(res)).items;
   }
 
   async stats(timeZone: string) {

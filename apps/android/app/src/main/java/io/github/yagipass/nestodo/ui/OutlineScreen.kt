@@ -19,6 +19,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -51,6 +52,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -81,6 +83,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -185,10 +188,14 @@ import io.github.yagipass.nestodo.domain.singleLine
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 
 internal val RowHeight = 48.dp
 private val FabMargin = 16.dp
+private const val REVEAL_ROWS = 2
+private const val FLASH_HOLD = 300L
+private const val FLASH_FADE = 900
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -241,6 +248,21 @@ fun OutlineScreen(
                         IconButton(onClick = viewModel::undo) {
                             Icon(NestodoIcons.Undo, contentDescription = "Undo")
                         }
+                    }
+                    IconButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            viewModel.openJump()
+                        },
+                        enabled = state.loaded,
+                        colors =
+                            IconButtonDefaults.iconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        modifier = Modifier.focusProperties { canFocus = false },
+                    ) {
+                        Icon(NestodoIcons.Filter, contentDescription = "Jump to a todo")
                     }
                     IconToggleButton(
                         checked = state.showCompleted,
@@ -370,6 +392,7 @@ fun OutlineScreen(
     }
 
     state.moving?.let { MovePicker(state, it.key, viewModel) }
+    state.jumping?.let { JumpScreen(state, it, viewModel) }
     state.deleting?.let { DeleteDialog(state, it.key, viewModel) }
     state.completing?.let {
         CompleteDialog(state.outline, it.key, viewModel::confirmComplete, viewModel::cancelComplete)
@@ -470,8 +493,33 @@ private fun MovePicker(state: TodoUiState, moving: Long, viewModel: TodoViewMode
         }
     val name = state.outline[moving]?.title?.ifEmpty { null } ?: "empty item"
 
+    FullScreenDialog(onDismissRequest = viewModel::cancelMove) {
+        SearchBar(onBack = viewModel::cancelMove) {
+            SearchField(query = query, label = "Move \"$name\" to", modifier = Modifier.weight(1f))
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+        DestinationTree(
+            tree,
+            match,
+            onToggle = { key ->
+                tree
+                    .firstOrNull { it.row.key == key }
+                    ?.let { folds = folds + (key to !it.row.collapsed) }
+            },
+            onPick = viewModel::moveTo,
+        ) {
+            if (tree.isEmpty()) item { NoMatches() }
+        }
+    }
+}
+
+@Composable
+internal fun FullScreenDialog(
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Dialog(
-        onDismissRequest = viewModel::cancelMove,
+        onDismissRequest = onDismissRequest,
         properties =
             DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
@@ -485,48 +533,42 @@ private fun MovePicker(state: TodoUiState, moving: Long, viewModel: TodoViewMode
                 }
             }
         }
-        Surface(Modifier.fillMaxSize(), color = colors.background) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Row(
-                    Modifier.fillMaxWidth()
-                        .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = viewModel::cancelMove) {
-                        Icon(NestodoIcons.Back, contentDescription = "Back")
-                    }
-                    SearchField(
-                        query = query,
-                        label = "Move \"$name\" to",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                HorizontalDivider(color = colors.outlineVariant)
-                DestinationTree(
-                    tree,
-                    match,
-                    onToggle = { key ->
-                        tree
-                            .firstOrNull { it.row.key == key }
-                            ?.let { folds = folds + (key to !it.row.collapsed) }
-                    },
-                    onPick = viewModel::moveTo,
-                ) {
-                    if (tree.isEmpty()) item { NoMatches() }
-                }
-            }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+                content = content,
+            )
         }
     }
 }
 
 @Composable
-internal fun SearchField(query: TextFieldState, label: String, modifier: Modifier = Modifier) {
+internal fun SearchBar(onBack: () -> Unit, field: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) { Icon(NestodoIcons.Back, contentDescription = "Back") }
+        field()
+    }
+}
+
+@Composable
+internal fun SearchField(
+    query: TextFieldState,
+    label: String,
+    modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+) {
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     BasicTextField(
         state = query,
         modifier = modifier.semantics { contentDescription = label },
         textStyle = typography.bodyLarge.copy(color = colors.onSurface),
+        keyboardOptions = keyboardOptions,
+        onKeyboardAction = onKeyboardAction,
         lineLimits = TextFieldLineLimits.SingleLine,
         cursorBrush = SolidColor(colors.primary),
         decorator = { inner ->
@@ -661,9 +703,14 @@ private fun OutlineList(
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
     val statusBars = WindowInsets.statusBars
+    val viewport by remember { derivedStateOf { listState.layoutInfo.viewportSize.height } }
+    val underSheet =
+        if (state.comments == null) 0.dp
+        else with(density) { viewport.toDp() } - RowHeight * (REVEAL_ROWS + 1)
+    val bottom = maxOf(120.dp + underNavigation, underSheet)
     val padding =
-        remember(density, statusBars, underNavigation, underStatus) {
-            ListPadding(bottom = 120.dp + underNavigation) {
+        remember(density, statusBars, bottom, underStatus) {
+            ListPadding(bottom = bottom) {
                 10.dp + with(density) { statusBars.getTop(this).toDp() } * underStatus()
             }
         }
@@ -677,6 +724,22 @@ private fun OutlineList(
         listState.interactionSource.interactions.collect {
             if (it is DragInteraction.Start) focusManager.clearFocus()
         }
+    }
+    val flash = remember { Animatable(0f) }
+    var flashed by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(state.reveal) {
+        val reveal = state.reveal ?: return@LaunchedEffect
+        val index = rows.indexOfFirst { it.key == reveal.key }
+        if (index >= 0) {
+            listState.scrollToItem(index)
+            listState.scrollBy(-REVEAL_ROWS * rowHeight)
+            flashed = reveal.key
+            flash.snapTo(1f)
+            delay(FLASH_HOLD)
+            flash.animateTo(0f, tween(FLASH_FADE))
+            flashed = null
+        }
+        viewModel.revealShown(reveal)
     }
     LaunchedEffect(state.caret) {
         val caret = state.caret ?: return@LaunchedEffect
@@ -722,6 +785,7 @@ private fun OutlineList(
                 images = images,
                 viewModel = viewModel,
                 onOpenLink = onOpenLink,
+                flash = if (row.key == flashed) flash::value else null,
             )
         }
     }
@@ -846,6 +910,7 @@ private fun OutlineItem(
     images: IconImages,
     viewModel: TodoViewModel,
     onOpenLink: (String) -> Unit,
+    flash: (() -> Float)?,
 ) {
     val key = row.key
     val colors = MaterialTheme.colorScheme
@@ -913,10 +978,20 @@ private fun OutlineItem(
         )
 
     val guideColor = LocalGuideColor.current
+    val flashColor = LocalLogColors.current.soft
     val drawsIcon = images.draws(row.icon)
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = RowHeight)
+            .drawBehind {
+                val shown = flash?.invoke() ?: 0f
+                if (shown > 0f) {
+                    drawRoundRect(
+                        flashColor.copy(alpha = shown),
+                        cornerRadius = CornerRadius(12.dp.toPx()),
+                    )
+                }
+            }
             .background(
                 if (focused) colors.secondaryContainer else Color.Transparent,
                 RoundedCornerShape(12.dp),

@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable,
     Font, FontWeight, Hsla, Image, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent,
@@ -16,11 +17,13 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use nestodo_desktop::error::Error;
 use nestodo_desktop::icon::{ImageIcon, image_id, image_value};
+use nestodo_desktop::jump::Recent;
 use nestodo_desktop::outline::{
-    END, Focus, Guide, Key, Outline, ROOT, Row, append, caret_in, clear_icon, destinations, guides,
-    icon_uses, indent, key_for, merge_into_previous, move_by, move_to, next_hit, open_under,
-    outdent, parent_of, remove, rename, same_outline, search_hits, set_collapsed, set_comments,
-    set_icon, split, subtree, toggle_done, visible_rows,
+    END, Focus, Guide, Key, Outline, ROOT, Row, ancestors, append, caret_in, clear_icon,
+    destinations, expand_to, guides, hidden_by_done, icon_uses, indent, key_for,
+    merge_into_previous, move_by, move_to, next_hit, open_under, outdent, remove, rename,
+    same_outline, search_hits, set_collapsed, set_comments, set_icon, split, subtree, toggle_done,
+    visible_rows,
 };
 use nestodo_desktop::sync::Sync;
 use nestodo_desktop::thread::LinkPreview;
@@ -33,6 +36,7 @@ use crate::ui::avatar::decode_image;
 use crate::ui::backend::Backend;
 use crate::ui::icon_picker::{IconEvent, IconPicker};
 use crate::ui::icons::Icon;
+use crate::ui::jump::{JumpDialog, JumpEvent};
 use crate::ui::move_picker::{MovePicker, PickerEvent};
 use crate::ui::text_field::{
     Copy, FieldEvent, SelectAll, TextField, offset_from_utf16, offset_to_utf16,
@@ -40,8 +44,8 @@ use crate::ui::text_field::{
 use crate::ui::theme::{Theme, theme};
 use crate::ui::todo_icon::{Icons, todo_icon};
 use crate::ui::widgets::{
-    NAMED_TITLE_BAR_WIDTH, PAGE_WIDTH, Tooltip, bullet_mark, done_badge, icon, icon_button, modal,
-    shadow,
+    NAMED_TITLE_BAR_WIDTH, PAGE_WIDTH, Tooltip, bullet_mark, done_badge, icon, icon_button, kbd,
+    modal, shadow,
 };
 
 actions!(
@@ -74,9 +78,17 @@ actions!(
         PreviousMatch,
         ToggleShowDone,
         OpenSearch,
+        OpenJump,
         CloseImage,
     ]
 );
+
+const FLASH: Duration = Duration::from_millis(1200);
+
+enum JumpReturn {
+    Row(Focus),
+    Handle(Option<FocusHandle>),
+}
 
 pub fn bindings() -> Vec<KeyBinding> {
     let title = Some("Title");
@@ -140,6 +152,7 @@ pub fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-o", ToggleShowDone, workspace),
         KeyBinding::new("ctrl-o", ToggleShowDone, workspace),
         KeyBinding::new("cmd-f", OpenSearch, workspace),
+        KeyBinding::new("cmd-k", OpenJump, workspace),
     ]
 }
 
@@ -179,6 +192,14 @@ pub struct OutlineView {
     picker: Option<Entity<MovePicker>>,
     choosing_icon: Option<Focus>,
     icon_picker: Option<Entity<IconPicker>>,
+    jump: Option<Entity<JumpDialog>>,
+    jump_return: Option<JumpReturn>,
+    jump_subscription: Option<Subscription>,
+    recent: Vec<Recent>,
+    now: fn() -> DateTime<Utc>,
+    flash: Option<(Key, u64)>,
+    flashes: u64,
+    flash_task: Option<Task<()>>,
     icons: Icons,
     icons_loading: bool,
     asked_icons: HashSet<String>,
@@ -442,6 +463,14 @@ impl OutlineView {
             picker: None,
             choosing_icon: None,
             icon_picker: None,
+            jump: None,
+            jump_return: None,
+            jump_subscription: None,
+            recent: Vec::new(),
+            now: Utc::now,
+            flash: None,
+            flashes: 0,
+            flash_task: None,
             icons: Icons::default(),
             icons_loading: false,
             asked_icons: HashSet::new(),
@@ -484,7 +513,10 @@ impl OutlineView {
     }
 
     pub fn has_modal(&self) -> bool {
-        self.picker.is_some() || self.icon_picker.is_some() || self.viewing.is_some()
+        self.picker.is_some()
+            || self.icon_picker.is_some()
+            || self.viewing.is_some()
+            || self.jump.is_some()
     }
 
     fn rows(&self) -> Vec<Row> {
@@ -685,6 +717,133 @@ impl OutlineView {
             None => window.focus(&self.focus_handle, cx),
         }
         cx.notify();
+    }
+
+    pub fn open_jump(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sync.failed || self.has_modal() {
+            return;
+        }
+        let back = match self.focused(cx) {
+            Some(focus) => JumpReturn::Row(focus),
+            None => JumpReturn::Handle(window.focused(cx)),
+        };
+        self.leave_editor(window, cx);
+        self.editing = None;
+        let keys = subtree(&self.outline, ROOT)
+            .into_iter()
+            .filter_map(|key| Some((self.sync.id_of(&key)?, key)))
+            .collect();
+        let outline = self.outline.clone();
+        let backend = self.backend.clone();
+        let recent = self.recent.clone();
+        let now = self.now;
+        let dialog = cx.new(|cx| JumpDialog::new(backend, outline, keys, recent, now, window, cx));
+        let subscription =
+            cx.subscribe_in(&dialog, window, |this, _, event, window, cx| match event {
+                JumpEvent::Picked(key) => this.pick_jump(key, window, cx),
+                JumpEvent::Dismissed => this.close_jump(window, cx),
+                JumpEvent::RecentLoaded(recent) => this.recent.clone_from(recent),
+            });
+        self.jump_subscription = Some(subscription);
+        self.jump_return = Some(back);
+        self.jump = Some(dialog);
+        cx.notify();
+    }
+
+    fn close_jump(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.jump.take().is_none() {
+            return;
+        }
+        self.jump_subscription = None;
+        match self.jump_return.take() {
+            Some(JumpReturn::Row(focus)) if self.is_shown(&focus.key) => {
+                self.focus_row(focus, window, cx);
+            }
+            Some(JumpReturn::Handle(Some(handle)))
+                if self.searching || handle != self.search_field.focus_handle(cx) =>
+            {
+                window.focus(&handle, cx);
+            }
+            _ => window.focus(&self.focus_handle, cx),
+        }
+        cx.notify();
+    }
+
+    fn pick_jump(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let before = match &self.jump_return {
+            Some(JumpReturn::Row(focus)) => Some(focus.clone()),
+            _ => None,
+        };
+        if !self.outline.contains(key) {
+            self.close_jump(window, cx);
+            return;
+        }
+        self.jump = None;
+        self.jump_return = None;
+        self.jump_subscription = None;
+        self.jump_to(key, before, window, cx);
+    }
+
+    fn jump_to(
+        &mut self,
+        key: &str,
+        before: Option<Focus>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.outline.contains(key) {
+            return;
+        }
+        if !self.show_done && hidden_by_done(&self.outline, key) {
+            self.toggle_show_done(window, cx);
+        }
+        let focus = Focus {
+            key: key.to_string(),
+            pos: END,
+        };
+        if !self.apply(
+            expand_to(&self.outline, key),
+            Some(focus.clone()),
+            before,
+            window,
+            cx,
+        ) {
+            self.focus_row(focus, window, cx);
+        }
+        self.show_thread(key, cx);
+        self.center_on(key);
+        self.flash_row(key, cx);
+        cx.notify();
+    }
+
+    fn center_on(&self, key: &str) {
+        let Some(index) = self.rows().iter().position(|row| row.key == key) else {
+            return;
+        };
+        let Some(first) = self.scroll.bounds_for_item(self.row_child_offset()) else {
+            return;
+        };
+        let view = self.scroll.bounds();
+        let top = first.top() + first.size.height * index as f32;
+        let offset = view.top() + (view.size.height - first.size.height) / 2. - top;
+        self.scroll
+            .set_offset(point(self.scroll.offset().x, offset.min(px(0.))));
+    }
+
+    fn flash_row(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.flashes += 1;
+        let id = self.flashes;
+        self.flash = Some((key.to_string(), id));
+        self.flash_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FLASH).await;
+            this.update(cx, |this, cx| {
+                if this.flash.as_ref().is_some_and(|(_, shown)| *shown == id) {
+                    this.flash = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
     }
 
     pub fn comments_open(&self) -> bool {
@@ -1638,10 +1797,47 @@ impl OutlineView {
                 .into_any_element()
         } else {
             icon_button("open-search", Icon::Filter, 19., colors.hover_on_bg, cx)
+                .debug_selector(|| "open-search".into())
                 .tooltip(Tooltip::text("Search (\u{2318} F)"))
                 .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx)))
                 .into_any_element()
         };
+        let jump = (!self.searching).then(|| {
+            let button = if roomy {
+                div()
+                    .id("open-jump")
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .w(px(280.))
+                    .min_w_0()
+                    .h(px(32.))
+                    .pl(px(10.))
+                    .pr(px(6.))
+                    .border_1()
+                    .border_color(colors.hover_strong_on_bg)
+                    .rounded(px(9.))
+                    .bg(colors.surface)
+                    .text_size(px(13.5))
+                    .text_color(colors.muted)
+                    .cursor_pointer()
+                    .child(icon(Icon::Jump, 16., colors.accent))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child("Jump to a todo\u{2026}"),
+                    )
+                    .child(kbd("\u{2318}K", cx))
+            } else {
+                icon_button("open-jump", Icon::Jump, 19., colors.hover_on_bg, cx)
+                    .tooltip(Tooltip::text("Jump to a todo (\u{2318} K)"))
+            };
+            button
+                .debug_selector(|| "open-jump".into())
+                .on_click(cx.listener(|this, _, window, cx| this.open_jump(window, cx)))
+        });
         let pressed = self.show_done;
         let show_done = div()
             .id("show-completed")
@@ -1670,6 +1866,7 @@ impl OutlineView {
             .gap(px(6.))
             .min_w_0()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .children(jump)
             .child(search)
             .child(show_done)
             .into_any_element()
@@ -2050,9 +2247,30 @@ impl OutlineView {
                 })
         };
 
+        let flash = self
+            .flash
+            .as_ref()
+            .filter(|(flashed, _)| *flashed == key)
+            .map(|(_, id)| {
+                let selector_key = key.clone();
+                let glow = colors.matched_current;
+                div()
+                    .debug_selector(move || format!("flash-{selector_key}"))
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(9.))
+                    .bg(glow)
+                    .with_animation(
+                        ("flash", *id),
+                        Animation::new(FLASH).with_easing(ease_out_quint()),
+                        move |glow_box, delta| glow_box.bg(glow.opacity(1. - delta)),
+                    )
+            });
+
         div()
             .id(SharedString::from(format!("row-{key}")))
             .group(group.clone())
+            .relative()
             .flex()
             .min_h(px(34.))
             .pl(px(28.))
@@ -2062,6 +2280,7 @@ impl OutlineView {
             .when(!threaded, |row| {
                 row.hover(move |style| style.bg(colors.hover_on_bg))
             })
+            .children(flash)
             .children(guides)
             .child(marker)
             .child(title)
@@ -2353,6 +2572,21 @@ impl Render for OutlineView {
                         )
                 });
         let viewer = self.render_viewer(window, cx);
+        let jump = self.jump.clone().map(|jump| {
+            let backdrop = cx.entity().downgrade();
+            modal(
+                px(640.),
+                jump.into_any_element(),
+                move |window, cx| {
+                    backdrop
+                        .update(cx, |this, cx| this.close_jump(window, cx))
+                        .ok();
+                },
+                window,
+                cx,
+            )
+            .into_any_element()
+        });
         let picker = self.picker.clone().map(|picker| {
             let backdrop = cx.entity().downgrade();
             modal(
@@ -2423,6 +2657,7 @@ impl Render for OutlineView {
             )
             .children(thread)
             .children(picker)
+            .children(jump)
             .children(icon_picker)
             .children(viewer)
     }
