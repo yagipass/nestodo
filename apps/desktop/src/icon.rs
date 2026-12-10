@@ -131,8 +131,7 @@ pub fn shown_icon<'a>(icon: &'a str, images: &'a [ImageIcon]) -> Option<Shown<'a
 pub fn icon_name_from(path: &Path) -> String {
     let stem = path
         .file_stem()
-        .map(|stem| stem.to_string_lossy())
-        .unwrap_or_default();
+        .map_or_default(|stem| stem.to_string_lossy());
     let mut name = String::new();
     for grapheme in stem.trim().graphemes(true) {
         if utf16_len(&name) + utf16_len(grapheme) > MAX_ICON_NAME_LENGTH {

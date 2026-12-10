@@ -510,20 +510,17 @@ fn composer_focused(view: &Entity<OutlineView>, cx: &mut VisualTestContext) -> b
 
 fn log(view: &Entity<OutlineView>, cx: &mut VisualTestContext) -> Vec<String> {
     view.read_with(cx, |view, _| {
-        view.thread
-            .as_ref()
-            .map(|thread| {
-                thread
-                    .entries()
-                    .iter()
-                    .map(|entry| match entry {
-                        Entry::Logged(TimelineItem::Event { kind, .. }) => kind.label().to_string(),
-                        Entry::Logged(TimelineItem::Comment(comment)) => comment.body.clone(),
-                        Entry::Pending { body, .. } => format!("Sending {body}"),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+        view.thread.as_ref().map_or_default(|thread| {
+            thread
+                .entries()
+                .iter()
+                .map(|entry| match entry {
+                    Entry::Logged(TimelineItem::Event { kind, .. }) => kind.label().to_string(),
+                    Entry::Logged(TimelineItem::Comment(comment)) => comment.body.clone(),
+                    Entry::Pending { body, .. } => format!("Sending {body}"),
+                })
+                .collect()
+        })
     })
 }
 
@@ -3526,16 +3523,13 @@ fn holding_the_mouse_above_the_log_keeps_scrolling_and_selecting_so_a_long_comme
 
 fn attachments(view: &Entity<OutlineView>, cx: &mut VisualTestContext) -> Vec<Option<String>> {
     view.read_with(cx, |view, _| {
-        view.thread
-            .as_ref()
-            .map(|thread| {
-                thread
-                    .attachments
-                    .iter()
-                    .map(|attachment| attachment.image.as_ref().map(|image| image.id.clone()))
-                    .collect()
-            })
-            .unwrap_or_default()
+        view.thread.as_ref().map_or_default(|thread| {
+            thread
+                .attachments
+                .iter()
+                .map(|attachment| attachment.image.as_ref().map(|image| image.id.clone()))
+                .collect()
+        })
     })
 }
 

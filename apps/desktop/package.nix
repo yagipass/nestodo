@@ -28,6 +28,11 @@ rustPlatform.buildRustPackage {
 
   cargoLock.lockFile = ./Cargo.lock;
 
+  postPatch = ''
+    mkdir "$cargoDepsCopy/gpui"
+    ln -s "$cargoDepsCopy"/gpui-[0-9]*/src "$cargoDepsCopy/gpui/src"
+  '';
+
   nativeBuildInputs = [
     rustPlatform.bindgenHook
     imagemagick

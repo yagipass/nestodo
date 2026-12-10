@@ -335,7 +335,7 @@ impl OutlineView {
         thread.editing = draft.editing.as_ref().map(|(id, _)| *id);
         self.thread = Some(thread);
         let read_only = self.sync.failed;
-        let edit = draft.editing.map(|(_, text)| text).unwrap_or_default();
+        let edit = draft.editing.map_or_default(|(_, text)| text);
         for (field, text) in [(&self.composer, draft.text), (&self.comment_field, edit)] {
             field.update(cx, |field, cx| {
                 field.set_text(&text, text.len(), cx);

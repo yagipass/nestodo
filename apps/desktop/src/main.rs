@@ -64,30 +64,33 @@ fn main() {
             .detach();
 
             let bounds = Bounds::centered(None, size(px(900.), px(820.)), cx);
-            let window = cx
-                .open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(bounds)),
-                        titlebar: Some(TitlebarOptions {
-                            title: Some("Nestodo".into()),
-                            appears_transparent: true,
-                            traffic_light_position: Some(point(px(20.), px(19.))),
-                        }),
-                        app_owns_titlebar_drag: true,
-                        window_min_size: Some(size(px(MIN_WINDOW_WIDTH), px(400.))),
-                        app_id: Some("io.github.yagipass.nestodo".into()),
-                        ..Default::default()
-                    },
-                    |window, cx| {
-                        let store = Arc::new(SystemStore::new());
-                        let path = prefs::default_path();
-                        let capture = (!cfg!(debug_assertions)).then(usage::capture_url);
-                        cx.new(|cx| Root::new(store, path, capture, window, cx))
-                    },
-                )
-                .expect("the window opens");
-
-            ask_before_leaving_unsaved_changes(window, cx);
-            cx.activate(true);
+            let opening = cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some("Nestodo".into()),
+                        appears_transparent: true,
+                        traffic_light_position: Some(point(px(20.), px(19.))),
+                    }),
+                    app_owns_titlebar_drag: true,
+                    window_min_size: Some(size(px(MIN_WINDOW_WIDTH), px(400.))),
+                    app_id: Some("io.github.yagipass.nestodo".into()),
+                    ..Default::default()
+                },
+                |window, cx| {
+                    let store = Arc::new(SystemStore::new());
+                    let path = prefs::default_path();
+                    let capture = (!cfg!(debug_assertions)).then(usage::capture_url);
+                    cx.new(|cx| Root::new(store, path, capture, window, cx))
+                },
+            );
+            cx.spawn(async move |cx| {
+                let window = opening.await.expect("the window opens");
+                cx.update(|cx| {
+                    ask_before_leaving_unsaved_changes(window, cx);
+                    cx.activate(true);
+                });
+            })
+            .detach();
         });
 }

@@ -64,6 +64,10 @@
             }).androidsdk;
           jdk = pkgs.jdk25;
           pnpm = pkgs.callPackage ./nix/pnpm.nix { };
+          desktopRust =
+            lib.warnIf (lib.versionAtLeast pkgs.rustc.version "1.100")
+              "nixpkgs has caught up with Rust 1.100: build apps/desktop with pkgs.rustPlatform and the cli shell, and delete the desktop shell"
+              pkgs.rustPackages_1_100;
         in
         {
           _module.args.pkgs = import inputs.nixpkgs {
@@ -146,7 +150,9 @@
             default = nestodo;
           }
           // lib.optionalAttrs (system == "aarch64-darwin") {
-            nestodo-desktop = pkgs.callPackage ./apps/desktop/package.nix { };
+            nestodo-desktop = pkgs.callPackage ./apps/desktop/package.nix {
+              inherit (desktopRust) rustPlatform;
+            };
           };
 
           devShells = {
@@ -168,6 +174,18 @@
                 pkgs.cargo
                 pkgs.rustc
                 pkgs.clippy
+                pkgs.rustfmt
+              ]
+              ++ config.pre-commit.settings.enabledPackages;
+
+              shellHook = config.pre-commit.shellHook;
+            };
+
+            desktop = pkgs.mkShell {
+              packages = [
+                desktopRust.cargo
+                desktopRust.rustc
+                desktopRust.clippy
                 pkgs.rustfmt
               ]
               ++ config.pre-commit.settings.enabledPackages;
