@@ -49,6 +49,12 @@ impl Outline {
     }
 
     pub fn path(&self, parent: Option<u64>) -> String {
+        let mut names = vec!["Home"];
+        names.extend(self.path_titles(parent));
+        printable(&names.join(" › "))
+    }
+
+    pub fn path_titles(&self, parent: Option<u64>) -> Vec<&str> {
         let mut names = Vec::new();
         let mut seen = HashSet::new();
         let mut current = parent.and_then(|id| self.todos.get(&id));
@@ -56,9 +62,8 @@ impl Outline {
             names.push(todo.title.as_str());
             current = todo.parent_id.and_then(|id| self.todos.get(&id));
         }
-        names.push("Home");
         names.reverse();
-        printable(&names.join(" › "))
+        names
     }
 
     pub fn update(&mut self, todo: Todo) {
@@ -330,6 +335,18 @@ mod tests {
         let outline = sample();
         assert_eq!(outline.path(None), "Home");
         assert_eq!(outline.path(Some(4)), "Home › Work › v2 release");
+    }
+
+    #[test]
+    fn path_titles_name_the_todos_above_from_the_top_without_home_so_scripts_get_only_real_titles()
+    {
+        let outline = sample();
+        assert_eq!(outline.path_titles(None), Vec::<&str>::new());
+        assert_eq!(
+            outline.path_titles(Some(7)),
+            ["Work", "v2 release", "Show the CLI list as a tree"]
+        );
+        assert_eq!(outline.path_titles(Some(42)), Vec::<&str>::new());
     }
 
     #[test]

@@ -1,5 +1,7 @@
 use std::process::{Command, Output};
 
+use serde_json::{Value, json};
+
 fn nestodo(args: &[&str]) -> Output {
     let base_url = std::env::var("NESTODO_E2E_BASE_URL").expect(
         "set NESTODO_E2E_BASE_URL to a running `vp dev` server, e.g. http://localhost:5173",
@@ -126,4 +128,43 @@ fn blank_titles_are_refused_here_and_long_ones_by_the_server() {
         failure(&["add", &long]),
         "error: Title must be 2000 characters or fewer\n"
     );
+}
+
+#[test]
+#[ignore = "needs a running `vp dev` server, so run with NESTODO_E2E_BASE_URL=... cargo test -- --ignored"]
+fn recent_puts_the_last_thing_done_to_each_todo_first_and_says_where_it_sits_against_the_real_server()
+ {
+    let title = format!("cli recent e2e {}", std::process::id());
+    let root = id_of(&ok(&["add", &title]));
+    let a = id_of(&ok(&["add", "a", "-p", &root]));
+    ok(&["done", &a]);
+
+    let items: Value = serde_json::from_str(&ok(&["recent", "--json", "-n", "200"])).unwrap();
+    let mine: Vec<Value> = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| [&root, &a].contains(&&item["id"].to_string()))
+        .map(|item| json!([item["id"], item["kind"], item["path"], item["via"]]))
+        .collect();
+    assert_eq!(
+        mine,
+        [
+            json!([a.parse::<u64>().unwrap(), "completed", [title], null]),
+            json!([root.parse::<u64>().unwrap(), "created", [], null]),
+        ]
+    );
+
+    let shown = ok(&["recent", "-n", "200"]);
+    let line = shown
+        .lines()
+        .find(|line| line.contains(&format!(" {a} [x] a ")))
+        .unwrap_or_else(|| panic!("{shown}"));
+    assert!(line.contains("  completed  "), "{line}");
+    assert!(
+        line.ends_with(&format!(" {a} [x] a  under Home › {title}")),
+        "{line}"
+    );
+
+    ok(&["rm", "-r", &root]);
 }

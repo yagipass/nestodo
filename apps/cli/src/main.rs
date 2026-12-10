@@ -10,6 +10,7 @@ use std::io::IsTerminal;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use chrono::Local;
 use clap::{ArgGroup, Args, Parser, Subcommand};
 use url::Url;
 
@@ -58,6 +59,15 @@ enum Command {
         #[arg(long)]
         active: bool,
         /// Print the tree as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show the todos worked on last, newest first
+    Recent {
+        /// How many todos to show
+        #[arg(short = 'n', long, value_name = "N", default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=200))]
+        limit: u32,
+        /// Print them as JSON
         #[arg(long)]
         json: bool,
     },
@@ -240,6 +250,20 @@ fn todos(command: Command, api: &mut Api, style: Style) -> Result<(), Error> {
                 let mut images = Images::default();
                 let icons = images.for_todos(api, &todo::listed(&outline, start, &view));
                 println!("{}", todo::tree(&outline, start, &view, icons, style));
+            }
+        }
+        Command::Recent { limit, json } => {
+            let activities = api.recent(limit)?;
+            let outline = Outline::new(api.list()?);
+            if json {
+                println!("{}", todo::recent_json(&outline, &activities));
+            } else {
+                let mut images = Images::default();
+                let icons = images.for_todos(api, &todo::worked_on(&outline, &activities));
+                println!(
+                    "{}",
+                    todo::recent(&outline, &activities, icons, style, &Local)
+                );
             }
         }
         Command::Show { id } => {
