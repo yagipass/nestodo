@@ -197,19 +197,19 @@ ORDER BY at, rank, seq`;
 
 const RENAME_GRACE = "+10 minutes";
 
-const recentSql = `WITH activity(id, kind, at, via, rank) AS (
-  SELECT id, 'created', created_at, NULL, 0 FROM todos WHERE user_id = ?1
+const recentSql = `WITH activity(id, kind, at, via, rank, seq) AS (
+  SELECT id, 'created', created_at, NULL, 0, 0 FROM todos WHERE user_id = ?1
   UNION ALL
-  SELECT id, 'renamed', title_edited_at, NULL, 1 FROM todos WHERE user_id = ?1 AND title_edited_at > datetime(created_at, '${RENAME_GRACE}')
+  SELECT id, 'renamed', title_edited_at, NULL, 1, 0 FROM todos WHERE user_id = ?1 AND title_edited_at > datetime(created_at, '${RENAME_GRACE}')
   UNION ALL
-  SELECT todo_id, kind, at, NULL, 2 FROM todo_events WHERE user_id = ?1 AND kind IN ('completed', 'reopened')
+  SELECT todo_id, kind, at, NULL, 2, id FROM todo_events WHERE user_id = ?1 AND kind IN ('completed', 'reopened')
   UNION ALL
-  SELECT todo_id, 'commented', created_at, via, 3 FROM todo_comments WHERE user_id = ?1
+  SELECT todo_id, 'commented', created_at, via, 3, id FROM todo_comments WHERE user_id = ?1
   UNION ALL
-  SELECT todo_id, 'comment_edited', edited_at, via, 4 FROM todo_comments WHERE user_id = ?1 AND edited_at IS NOT NULL
+  SELECT todo_id, 'comment_edited', edited_at, via, 4, id FROM todo_comments WHERE user_id = ?1 AND edited_at IS NOT NULL
 ),
 latest AS (
-  SELECT id, kind, at, via, row_number() OVER (PARTITION BY id ORDER BY at DESC, rank DESC) AS nth FROM activity
+  SELECT id, kind, at, via, row_number() OVER (PARTITION BY id ORDER BY at DESC, rank DESC, seq DESC) AS nth FROM activity
 )
 SELECT latest.id, latest.kind, latest.at, latest.via FROM latest
 JOIN todos ON todos.id = latest.id AND todos.user_id = ?1

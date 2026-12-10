@@ -43,6 +43,27 @@ describe("recent activity", () => {
     ]);
   });
 
+  it("takes the later of two things done in the same second, so completing and then undoing it does not leave the todo listed as completed", async () => {
+    const client = await signedInUser();
+    const undone = await client.createTodo("undone");
+    const redone = await client.createTodo("redone");
+    await client.patch(undone.id, { completed: true });
+    await client.patch(undone.id, { completed: false });
+    await client.patch(redone.id, { completed: true });
+    await client.patch(redone.id, { completed: false });
+    await client.patch(redone.id, { completed: true });
+    for (const todo of [undone, redone]) {
+      setTimeDirectly("todos", "created_at", todo.id, "2026-11-30 09:00:00");
+      setEventTimeDirectly(todo.id, "completed", "2026-12-01 09:00:00");
+      setEventTimeDirectly(todo.id, "reopened", "2026-12-01 09:00:00");
+    }
+
+    expect((await client.recent()).map(({ id, kind }) => ({ id, kind }))).toEqual([
+      { id: redone.id, kind: "completed" },
+      { id: undone.id, kind: "reopened" },
+    ]);
+  });
+
   it("counts a todo as renamed only when its title really changes after its first minutes, so typing a new todo's title still reads as adding it", async () => {
     const client = await signedInUser();
     const fresh = await client.createTodo("");
