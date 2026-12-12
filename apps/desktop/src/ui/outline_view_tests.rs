@@ -4527,7 +4527,7 @@ fn typing_finds_todos_hidden_under_a_collapsed_parent_or_completed_by_their_own_
 }
 
 #[gpui::test]
-fn enter_reveals_the_chosen_todo_by_expanding_its_parents_on_the_server_too_then_makes_it_current_and_opens_its_comments(
+fn enter_reveals_the_chosen_todo_by_expanding_its_parents_on_the_server_too_then_puts_the_caret_in_its_comment_box_so_progress_can_be_logged_at_once(
     cx: &mut TestAppContext,
 ) {
     let server = Arc::new(house());
@@ -4551,8 +4551,10 @@ fn enter_reveals_the_chosen_todo_by_expanding_its_parents_on_the_server_too_then
             "  Book the train"
         ]
     );
-    assert_eq!(focused(&view, cx), Some(("Fix the fan".into(), 11)));
     assert_eq!(thread_of(&view, cx).as_deref(), Some("Fix the fan"));
+    assert!(composer_focused(&view, cx));
+    cx.simulate_input("ordered a part");
+    assert_eq!(composer_text(&view, cx), "ordered a part");
     assert!(
         !server.tree().contains("Kitchen [collapsed]"),
         "{}",
@@ -4560,6 +4562,8 @@ fn enter_reveals_the_chosen_todo_by_expanding_its_parents_on_the_server_too_then
     );
     assert!(!view.read_with(cx, |view, _| view.show_done));
 
+    cx.simulate_keystrokes("escape");
+    assert_eq!(focused(&view, cx), Some(("Fix the fan".into(), 11)));
     cx.simulate_keystrokes("cmd-z");
     settle(cx);
     assert_eq!(
@@ -4587,8 +4591,27 @@ fn choosing_a_completed_todo_turns_on_show_completed_so_the_row_can_be_seen(
     settle(cx);
 
     assert!(view.read_with(cx, |view, _| view.show_done));
-    assert_eq!(focused(&view, cx), Some(("Buy filters".into(), 11)));
     assert_eq!(thread_of(&view, cx).as_deref(), Some("Buy filters"));
+    assert!(composer_focused(&view, cx));
+}
+
+#[gpui::test]
+fn choosing_the_todo_whose_comments_are_already_open_still_moves_the_caret_from_its_row_to_the_comment_box(
+    cx: &mut TestAppContext,
+) {
+    let server = groceries();
+    let (view, cx) = open(cx, &server, true);
+    open_comments_on(&view, cx, "Bread");
+    cx.simulate_keystrokes("escape");
+    assert_eq!(focused(&view, cx), Some(("Bread".into(), 5)));
+
+    cx.simulate_keystrokes("cmd-k");
+    cx.simulate_input("bread");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+
+    assert_eq!(thread_of(&view, cx).as_deref(), Some("Bread"));
+    assert!(composer_focused(&view, cx));
 }
 
 #[gpui::test]
@@ -4676,7 +4699,7 @@ fn the_arrow_keys_and_ctrl_n_and_p_move_the_choice_and_enter_opens_the_one_chose
 
     cx.simulate_keystrokes("enter");
     settle(cx);
-    assert_eq!(focused(&view, cx), Some(("Buy filters".into(), 11)));
+    assert_eq!(thread_of(&view, cx).as_deref(), Some("Buy filters"));
 }
 
 #[gpui::test]
@@ -4691,8 +4714,8 @@ fn clicking_a_choice_jumps_to_it(cx: &mut TestAppContext) {
     settle(cx);
 
     assert!(!jump_open(&view, cx));
-    assert_eq!(focused(&view, cx), Some(("Book the train".into(), 14)));
     assert_eq!(thread_of(&view, cx).as_deref(), Some("Book the train"));
+    assert!(composer_focused(&view, cx));
 }
 
 #[gpui::test]
@@ -4754,7 +4777,7 @@ fn opening_and_closing_the_jump_dialog_again_and_again_leaves_no_subscription_be
     cx.simulate_keystrokes("enter");
     settle(cx);
 
-    assert_eq!(focused(&view, cx), Some(("Book the train".into(), 14)));
+    assert_eq!(thread_of(&view, cx).as_deref(), Some("Book the train"));
     assert_eq!(
         view.read_with(cx, |view, _| (
             view.subscriptions.len(),

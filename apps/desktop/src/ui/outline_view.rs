@@ -782,6 +782,7 @@ impl OutlineView {
         self.jump_return = None;
         self.jump_subscription = None;
         self.jump_to(key, before, window, cx);
+        self.open_comments(key, window, cx);
     }
 
     fn jump_to(
