@@ -218,7 +218,7 @@ data class ChoosingIcon(val key: Long, val returnTo: Caret?, val view: IconView 
 data class JumpState(
     val recent: List<Recent>? = null,
     val recentFailed: Boolean = false,
-    val onlyOpen: Boolean = false,
+    val onlyOpen: Boolean = true,
     val found: Found? = null,
 )
 
