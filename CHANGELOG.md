@@ -1,5 +1,20 @@
 # Changelog
 
+## [v0.19.1](https://github.com/yagipass/nestodo/compare/v0.19.0...v0.19.1) - 2026-12-12
+
+### Web
+- build(web): bump posthog-js from 1.456.7 to 1.457.10 in the minor-and-patch group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/331
+- feat(web): open the jump dialog on open todos instead of all by @yagipass in https://github.com/yagipass/nestodo/pull/337
+- feat(web): put the cursor in the comment box after a jump by @yagipass in https://github.com/yagipass/nestodo/pull/342
+### Android
+- feat(android): open the jump screen on open todos instead of all by @yagipass in https://github.com/yagipass/nestodo/pull/339
+### Desktop
+- feat(desktop): open the Cmd+K dialog on open todos instead of all by @yagipass in https://github.com/yagipass/nestodo/pull/338
+- feat(desktop): put the cursor in the comment box after a jump by @yagipass in https://github.com/yagipass/nestodo/pull/343
+### Dependencies
+- build(nix): bump treefmt-nix from `852d9b0` to `5e6d3a6` in the flake-inputs group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/330
+- ci(actions): bump cachix/cachix-action from 17 to 18 by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/332
+
 ## [v0.19.0](https://github.com/yagipass/nestodo/compare/v0.18.3...v0.19.0) - 2026-12-10
 
 ### Web
