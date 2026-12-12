@@ -1298,17 +1298,21 @@ export default function OutlinePage({
     jumpFrom.current?.restore();
   }
 
-  function jumpTo(key: string, before = focused()) {
+  function jumpTo(key: string, to: "row" | "composer", before = focused()) {
     if (!outline[key]) return;
     if (flash === key) flushSync(() => setFlash(null));
     setJumping(false);
     const expanded = expandTo(outline, key);
     if (expanded) apply(expanded, undefined, before);
     if (!showDone && hiddenAsDone(outline, key)) toggleShowDone();
-    setThread(key);
-    setThreadFocus(null);
+    if (to === "composer") {
+      openThread(key);
+    } else {
+      setThread(key);
+      setThreadFocus(null);
+    }
     setFlash(key);
-    pendingFocus.current = { key, pos: -1 };
+    pendingFocus.current = to === "row" ? { key, pos: -1 } : null;
     centering.current = key;
   }
 
@@ -1974,7 +1978,7 @@ export default function OutlinePage({
           onAttached={editAttachments}
           onCount={countComments}
           onCheck={check}
-          onCrumb={(key) => jumpTo(key)}
+          onCrumb={(key) => jumpTo(key, "row")}
           onBack={() => focusRow({ key: thread, pos: -1 })}
           onClose={() => {
             setThread(null);
@@ -1986,7 +1990,7 @@ export default function OutlinePage({
         <JumpDialog
           outline={outline}
           keyOf={(id) => sync.keyOf(id)}
-          onJump={(key) => jumpTo(key, jumpFrom.current?.focus)}
+          onJump={(key) => jumpTo(key, "composer", jumpFrom.current?.focus)}
           onClose={closeJump}
         />
       )}
