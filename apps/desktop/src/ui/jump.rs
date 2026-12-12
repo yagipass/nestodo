@@ -133,7 +133,7 @@ impl JumpDialog {
             keys,
             recent,
             recent_failed: false,
-            only_open: false,
+            only_open: true,
             query: String::new(),
             found: Vec::new(),
             comments: None,
