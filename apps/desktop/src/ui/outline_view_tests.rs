@@ -4389,6 +4389,7 @@ fn cmd_k_lists_recent_work_by_day_saying_what_was_done_and_when_so_the_last_thin
 
     assert!(jump_open(&view, cx));
     assert_eq!(server.recent_asks(), 1);
+    click_on(cx, "show-all");
     assert_eq!(
         listed(&view, cx),
         [
@@ -4425,7 +4426,7 @@ fn cmd_k_lists_recent_work_by_day_saying_what_was_done_and_when_so_the_last_thin
 }
 
 #[gpui::test]
-fn the_open_chip_hides_completed_todos_from_recent_work_and_all_brings_them_back(
+fn recent_work_opens_on_open_todos_only_so_finished_ones_do_not_crowd_out_what_is_left_and_all_brings_them_back(
     cx: &mut TestAppContext,
 ) {
     let server = Arc::new(house().with_recent(worked_on()));
@@ -4434,14 +4435,20 @@ fn the_open_chip_hides_completed_todos_from_recent_work_and_all_brings_them_back
     view.update_in(cx, OutlineView::open_jump);
     settle(cx);
 
-    click_on(cx, "show-open");
-    assert_eq!(
-        listed(&view, cx),
-        [("Today", vec!["Fix the fan".into(), "Book the train".into()])]
-    );
+    let open_only = [("Today", vec!["Fix the fan".into(), "Book the train".into()])];
+    assert_eq!(listed(&view, cx), open_only);
 
     click_on(cx, "show-all");
     assert_eq!(listed(&view, cx).len(), 2);
+
+    click_on(cx, "show-open");
+    assert_eq!(listed(&view, cx), open_only);
+
+    click_on(cx, "show-all");
+    cx.simulate_keystrokes("escape");
+    view.update_in(cx, OutlineView::open_jump);
+    settle(cx);
+    assert_eq!(listed(&view, cx), open_only);
 }
 
 #[gpui::test]
@@ -4463,9 +4470,9 @@ fn recent_work_is_asked_for_each_time_the_dialog_opens_showing_the_last_list_at_
     });
     settle(cx);
 
-    assert_eq!(at_once, 2);
+    assert_eq!(at_once, 1);
     assert_eq!(server.recent_asks(), 2);
-    assert_eq!(listed(&view, cx).len(), 2);
+    assert_eq!(listed(&view, cx).len(), 1);
     assert!(cx.debug_bounds("recent-failed").is_some());
 }
 
@@ -4658,6 +4665,7 @@ fn the_arrow_keys_and_ctrl_n_and_p_move_the_choice_and_enter_opens_the_one_chose
     settle(cx);
     view.update_in(cx, OutlineView::open_jump);
     settle(cx);
+    click_on(cx, "show-all");
 
     cx.simulate_keystrokes("down");
     assert_eq!(chosen(&view, cx), 1);
