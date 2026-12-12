@@ -3814,6 +3814,20 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `the search opens on open todos only, even after All was chosen last time, so finished ones do not crowd out what is left`() {
+        val viewModel = viewModel()
+        viewModel.openJump()
+        assertEquals(true, viewModel.state.value.jumping?.onlyOpen)
+
+        viewModel.showOnlyOpen(false)
+        assertEquals(false, viewModel.state.value.jumping?.onlyOpen)
+
+        viewModel.closeJump()
+        viewModel.openJump()
+        assertEquals(true, viewModel.state.value.jumping?.onlyOpen)
+    }
+
+    @Test
     fun `recent work that fails to load is reported in the search, which still searches comments`() {
         repository.recentFailure = IOException()
         repository.commentHits["eggs"] = listOf(CommentHit(3, "Free range eggs"))
