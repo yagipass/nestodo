@@ -307,7 +307,7 @@ function JumpDialog({
   const [now] = useState(() => new Date());
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const [onlyOpen, setOnlyOpen] = useState(false);
+  const [onlyOpen, setOnlyOpen] = useState(true);
   const [recent, setRecent] = useState(() => lastRecent);
   const [recentFailed, setRecentFailed] = useState(false);
   const [comments, setComments] = useState<{ query: string; hits: CommentHit[] | null } | null>(
