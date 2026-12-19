@@ -8,26 +8,26 @@
     "preview": "vp preview"
   },
   "dependencies": {
-    "@modelcontextprotocol/ext-apps": "^2.0.4",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/ext-apps": "^2.1.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "hono": "^4.13.23",
-    "jose": "^6.2.19",
+    "jose": "^6.3.1",
     "markdown-it": "^15.0.3",
-    "posthog-js": "^1.457.10",
+    "posthog-js": "^1.458.9",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.4.0",
-    "@types/node": "^26.6.11",
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.3",
-    "@void/react": "1.13.1",
+    "@void/react": "1.14.0",
     "oxc-transform-react": "^0.158.0",
     "typescript": "^7.0.2",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "void": "1.13.1"
+    "void": "1.14.0"
   }
 }
