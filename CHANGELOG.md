@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.19.2](https://github.com/yagipass/nestodo/compare/v0.19.1...v0.19.2) - 2026-12-19
+
+### Web
+- build(web): bump the minor-and-patch group with 8 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/351
+### Dependencies
+- build(nix): bump pnpm from 12.26.0 to 12.27.0 by @yagipass-dependencies-updater[bot] in https://github.com/yagipass/nestodo/pull/344
+- build(android): bump gradle-wrapper from 9.9.3 to 9.9.4 in /apps/android in the minor-and-patch group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/349
+- build(nix): bump the flake-inputs group with 3 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/350
+
 ## [v0.19.1](https://github.com/yagipass/nestodo/compare/v0.19.0...v0.19.1) - 2026-12-12
 
 ### Web
