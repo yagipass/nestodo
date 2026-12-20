@@ -1,6 +1,7 @@
 {
   lib,
   rustPlatform,
+  pkg-config,
   aws-lc,
 }:
 
@@ -21,7 +22,9 @@ rustPlatform.buildRustPackage {
   };
   cargoLock.lockFile = ./Cargo.lock;
 
-  # nixpkgs builds aws-lc-sys against the system AWS-LC (AWS_LC_SYS_USE_SYSTEM=1).
+  # nixpkgs builds aws-lc-sys against the system AWS-LC (AWS_LC_SYS_USE_SYSTEM=1),
+  # which aws-lc-sys finds through pkg-config.
+  nativeBuildInputs = [ pkg-config ];
   buildInputs = [ aws-lc ];
 
   doCheck = false;
