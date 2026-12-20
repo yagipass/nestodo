@@ -1,4 +1,8 @@
-{ lib, rustPlatform }:
+{
+  lib,
+  rustPlatform,
+  aws-lc,
+}:
 
 let
   version = (lib.importTOML ./Cargo.toml).package.version;
@@ -16,6 +20,9 @@ rustPlatform.buildRustPackage {
     ];
   };
   cargoLock.lockFile = ./Cargo.lock;
+
+  # nixpkgs builds aws-lc-sys against the system AWS-LC (AWS_LC_SYS_USE_SYSTEM=1).
+  buildInputs = [ aws-lc ];
 
   doCheck = false;
 
