@@ -28,6 +28,13 @@ rustPlatform.buildRustPackage {
 
   cargoLock.lockFile = ./Cargo.lock;
 
+  # nixpkgs links aws-lc-sys against the system AWS-LC (AWS_LC_SYS_USE_SYSTEM=1),
+  # which would tie the app to a /nix/store library that bundle.sh rejects.
+  # Build the bundled AWS-LC instead so it is linked statically.
+  preBuild = ''
+    export AWS_LC_SYS_USE_SYSTEM=0
+  '';
+
   postPatch = ''
     mkdir "$cargoDepsCopy/gpui"
     ln -s "$cargoDepsCopy"/gpui-[0-9]*/src "$cargoDepsCopy/gpui/src"
