@@ -1,5 +1,19 @@
 # Changelog
 
+## [v0.19.2](https://github.com/yagipass/nestodo/compare/v0.19.1...v0.19.2) - 2026-12-20
+
+### Web
+- build(web): bump the minor-and-patch group with 8 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/351
+### Dependencies
+- build(nix): bump pnpm from 12.26.0 to 12.27.0 by @yagipass-dependencies-updater[bot] in https://github.com/yagipass/nestodo/pull/344
+- build(android): bump gradle-wrapper from 9.9.3 to 9.9.4 in /apps/android in the minor-and-patch group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/349
+- build(nix): bump the flake-inputs group with 3 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/350
+- build(web): bump semver from 7.8.5 to 7.8.6 by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/353
+- build(cli): bump the minor-and-patch group in /apps/cli with 4 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/348
+- build(desktop): bump the minor-and-patch group in /apps/desktop with 5 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/347
+### Other Changes
+- build(web): bump vite-plus to 1.10.0 with vite-plus-core 8.4.2000 by @yagipass in https://github.com/yagipass/nestodo/pull/354
+
 ## [v0.19.1](https://github.com/yagipass/nestodo/compare/v0.19.0...v0.19.1) - 2026-12-12
 
 ### Web
