@@ -64,10 +64,19 @@
             }).androidsdk;
           jdk = pkgs.jdk25;
           pnpm = pkgs.callPackage ./nix/pnpm.nix { };
-          desktopRust =
-            lib.warnIf (lib.versionAtLeast pkgs.rustc.version "1.100")
-              "nixpkgs has caught up with Rust 1.100: build apps/desktop with pkgs.rustPlatform and the cli shell, and delete the desktop shell"
-              pkgs.rustPackages_1_100;
+          # node_action_pre_post_state needs Node.js 24, but nixpkgs now tests with 26
+          # and the Linux build sandbox has no network to download it.
+          arbitre =
+            lib.warnIf (lib.versionOlder "3.1.0" pkgs.arbitre.version)
+              "nixpkgs has moved past arbitre 3.1.0: use pkgs.arbitre if it builds on Linux, and delete the override"
+              (
+                if pkgs.stdenv.hostPlatform.isLinux then
+                  pkgs.arbitre.overrideAttrs (old: {
+                    checkFlags = old.checkFlags ++ [ "--skip=node_action_pre_post_state" ];
+                  })
+                else
+                  pkgs.arbitre
+              );
         in
         {
           _module.args.pkgs = import inputs.nixpkgs {
@@ -136,10 +145,10 @@
               };
             };
 
-            jactionlint = {
+            arbitre = {
               enable = true;
-              package = pkgs.jactionlint;
-              entry = "${lib.getExe pkgs.jactionlint} --shellcheck=${lib.getExe pkgs.shellcheck} --pyflakes=${lib.getExe pkgs.python3Packages.pyflakes}";
+              package = arbitre;
+              entry = "${lib.getExe arbitre} --shellcheck=${lib.getExe pkgs.shellcheck} --pyflakes=${lib.getExe pkgs.python3Packages.pyflakes}";
               files = "^\\.github/|(^|/)action\\.ya?ml$";
               pass_filenames = false;
             };
@@ -150,9 +159,7 @@
             default = nestodo;
           }
           // lib.optionalAttrs (system == "aarch64-darwin") {
-            nestodo-desktop = pkgs.callPackage ./apps/desktop/package.nix {
-              inherit (desktopRust) rustPlatform;
-            };
+            nestodo-desktop = pkgs.callPackage ./apps/desktop/package.nix { };
           };
 
           devShells = {
@@ -174,18 +181,6 @@
                 pkgs.cargo
                 pkgs.rustc
                 pkgs.clippy
-                pkgs.rustfmt
-              ]
-              ++ config.pre-commit.settings.enabledPackages;
-
-              shellHook = config.pre-commit.shellHook;
-            };
-
-            desktop = pkgs.mkShell {
-              packages = [
-                desktopRust.cargo
-                desktopRust.rustc
-                desktopRust.clippy
                 pkgs.rustfmt
               ]
               ++ config.pre-commit.settings.enabledPackages;
