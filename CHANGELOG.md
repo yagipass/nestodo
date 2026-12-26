@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.19.3](https://github.com/yagipass/nestodo/compare/v0.19.2...v0.19.3) - 2026-12-26
+
+### Web
+- build(web): bump the minor-and-patch group across 1 directory with 10 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/360
+### Dependencies
+- build(nix): bump pnpm from 12.27.0 to 12.29.0 by @yagipass-dependencies-updater[bot] in https://github.com/yagipass/nestodo/pull/355
+- ci(actions): bump the minor-and-patch group with 3 updates by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/359
+- build(nix): bump nixpkgs from `aa99475` to `1e69be9` in the flake-inputs group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/358
+- build(web): bump vite-plus from 1.10.0 to 1.11.1 in the vite-plus group by @dependabot[bot] in https://github.com/yagipass/nestodo/pull/357
+### Maintenance
+- ci: enable secret scanning and push protection by @yagipass in https://github.com/yagipass/nestodo/pull/362
+- build(nix): build the desktop app with the default Rust and drop the desktop shell by @yagipass in https://github.com/yagipass/nestodo/pull/363
+
 ## [v0.19.2](https://github.com/yagipass/nestodo/compare/v0.19.1...v0.19.2) - 2026-12-20
 
 ### Web
