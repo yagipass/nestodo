@@ -210,8 +210,8 @@ importers:
         specifier: ^2.6.0
         version: 2.6.0
       hono:
-        specifier: ^4.13.23
-        version: 4.13.23
+        specifier: ^4.13.27
+        version: 4.13.27
       jose:
         specifier: ^6.3.1
         version: 6.3.1
@@ -2469,10 +2469,6 @@ packages:
     resolution: {integrity: sha512-CsNUt5x9LUdx6hnk/E2SZLsDyvfqANZSUq4+D3D8RzDJ2M+HDTIkF60ibS1vHaK55vzgiZw1bEPFG9yH7l33wA==}
     engines: {node: '>=12'}
 
-  hono@4.13.23:
-    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
-    engines: {node: '>=16.9.0'}
-
   hono@4.13.27:
     resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
@@ -4590,8 +4586,6 @@ snapshots:
       strip-bom-string: 1.0.0
 
   has-flag@5.0.1: {}
-
-  hono@4.13.23: {}
 
   hono@4.13.27: {}
 
